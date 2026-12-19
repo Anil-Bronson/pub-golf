@@ -93,7 +93,7 @@ h2 { font-size: 20px; margin: 22px 0 10px; }
 
 .savebar { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 15; display: flex; justify-content: center; pointer-events: none; }
 .savebar > div { pointer-events: auto; background: #0f2418; border: 1px solid var(--line); border-radius: 999px; padding: 8px 8px 8px 16px; display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 650; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
-.savebar button { min-height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); padding: 0 14px; font-weight: 700; }
+.savebar button { max-width: 62vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); padding: 0 14px; font-weight: 700; }
 
 /* leaderboard */
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px; margin-bottom: 12px; }

@@ -22,20 +22,53 @@ export default function ScorePage() {
   const [error, setError] = useState<string | null>(null);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
+  const [storedCap, setStoredCap] = useState<string | null>(null);
   useEffect(() => {
-    setTeamId(localStorage.getItem("pg-team"));
+    // Stored as {teamId, captainId} so a redraw (which reuses team ids) can't silently
+    // point a captain's phone at someone else's team. Older plain-id values still load.
+    const raw = localStorage.getItem("pg-team");
+    try {
+      const v = raw ? JSON.parse(raw) : null;
+      if (v && typeof v === "object") {
+        setTeamId(v.teamId ?? null);
+        setStoredCap(v.captainId ?? null);
+      } else setTeamId(raw);
+    } catch {
+      setTeamId(raw);
+    }
     setReady(true);
   }, []);
 
-  const chooseTeam = (id: string | null) => {
-    if (id) localStorage.setItem("pg-team", id);
-    else localStorage.removeItem("pg-team");
-    setTeamId(id);
-    setHoleIdx(null);
-    setUndo([]);
-  };
-
   const config = state?.config;
+
+  const chooseTeam = useCallback(
+    (id: string | null) => {
+      const cap = config?.teams.find((t) => t.id === id)?.captainId ?? null;
+      if (id) localStorage.setItem("pg-team", JSON.stringify({ teamId: id, captainId: cap }));
+      else localStorage.removeItem("pg-team");
+      setTeamId(id);
+      setStoredCap(cap);
+      setHoleIdx(null);
+      setUndo([]);
+    },
+    [config],
+  );
+
+  // Teams were redrawn under us → forget the old pick. A captain with no pick gets their own team.
+  useEffect(() => {
+    if (!ready || !config) return;
+    const t = config.teams.find((x) => x.id === teamId);
+    if (teamId && (!t || (storedCap && t.captainId !== storedCap))) {
+      chooseTeam(null);
+      return;
+    }
+    if (!teamId) {
+      const me = localStorage.getItem("pg-me");
+      const mine = config.teams.find((x) => x.captainId === me);
+      if (mine) chooseTeam(mine.id);
+    }
+  }, [ready, config, teamId, storedCap, chooseTeam]);
+
   const cells = state?.cells ?? {};
   const team = config?.teams.find((t) => t.id === teamId);
   const members = useMemo(() => {
@@ -58,6 +91,13 @@ export default function ScorePage() {
   }, [config, members, holeIdx, holeDone]);
 
   const inflight = useRef<Record<string, boolean>>({});
+
+  /** Unsent taps survive a reload, a locked phone, or the browser killing the tab. */
+  const persist = useCallback(() => {
+    try {
+      localStorage.setItem("pg-pending", JSON.stringify(pending.current));
+    } catch {}
+  }, [pending]);
 
   const showCell = useCallback(
     (key: string, cell: Cell | null) =>
@@ -85,6 +125,7 @@ export default function ScorePage() {
         });
         if (r.ok) {
           if (pending.current[key] === value) delete pending.current[key];
+          persist();
           confirm(key, value);
           setError(null);
         } else if (r.status < 500) {
@@ -96,9 +137,11 @@ export default function ScorePage() {
               const fixed: Cell =
                 j.field === "mull" ? { ...value, mull: false } : { ...value, bon: { ...value.bon, [j.field]: 0 } };
               pending.current[key] = fixed;
+              persist();
               showCell(key, fixed);
             } else {
               delete pending.current[key]; // permanent rejection (e.g. hole removed): give up
+              persist();
             }
           }
         } else retry = true;
@@ -115,7 +158,7 @@ export default function ScorePage() {
         flush(key); // a newer edit (or a 409 fix-up) is waiting
       }
     },
-    [pending, confirm, showCell],
+    [pending, confirm, showCell, persist],
   );
 
   const queue = useCallback(
@@ -126,13 +169,34 @@ export default function ScorePage() {
     [flush],
   );
 
+  // Resend anything left unsent from last time this page was open.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !config) return;
+    restored.current = true;
+    let saved: Record<string, Cell | null> = {};
+    try {
+      saved = JSON.parse(localStorage.getItem("pg-pending") ?? "{}") ?? {};
+    } catch {}
+    for (const [key, cell] of Object.entries(saved)) {
+      const [pid, hid] = key.split(":");
+      if (!config.players.some((p) => p.id === pid) || !config.holes.some((h) => h.id === hid)) continue;
+      pending.current[key] = cell;
+      showCell(key, cell);
+      queue(key);
+    }
+    persist();
+  }, [config, pending, showCell, queue, persist]);
+
   const update = (p: Player, h: Hole, fn: (c: Cell) => Cell, label: string) => {
     const key = cellKey(p.id, h.id);
-    const prev = cells[key];
+    // Build on the newest value even if the screen hasn't re-rendered yet (fast double taps).
+    const prev = key in pending.current ? (pending.current[key] ?? undefined) : cells[key];
     const next = fn(structuredClone(prev ?? emptyCell()));
     pending.current[key] = next;
+    persist();
     showCell(key, next);
-    setUndo((u) => [...u.slice(-30), { key, prev, label: `${p.name.split(" ")[0]}: ${label}` }]);
+    setUndo((u) => [...u.slice(-30), { key, prev, label: `${p.name.split(" ")[0]} ${label} (H${(config?.holes.findIndex((x) => x.id === h.id) ?? 0) + 1})` }]);
     queue(key);
   };
 
@@ -141,6 +205,7 @@ export default function ScorePage() {
     if (!last) return;
     const restored = last.prev ?? null;
     pending.current[last.key] = restored;
+    persist();
     showCell(last.key, restored);
     setUndo((u) => u.slice(0, -1));
     queue(last.key);
@@ -252,7 +317,9 @@ export default function ScorePage() {
       <div className="savebar">
         <div>
           <span>{saving > 0 || Object.keys(pending.current).length ? "Saving…" : "Saved ✓"}</span>
-          <button onClick={doUndo} disabled={!undo.length}>↶ Undo</button>
+          <button onClick={doUndo} disabled={!undo.length}>
+            ↶ Undo{undo.length ? ` ${undo[undo.length - 1].label}` : ""}
+          </button>
         </div>
       </div>
     </>

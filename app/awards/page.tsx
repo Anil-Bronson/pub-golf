@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { computeAwards, podium } from "@/lib/awards";
+import { computeAwards, podium, winnerText } from "@/lib/awards";
 import { fmtToPar } from "@/lib/game";
 import Confetti from "@/components/Confetti";
 import { useGame } from "@/components/useGame";
@@ -59,7 +59,7 @@ export default function Awards() {
           <div className="grow">
             <div style={{ fontWeight: 850, fontSize: 18 }}>{a.title}</div>
             <div className="small muted">{a.blurb}</div>
-            <div style={{ marginTop: 4, fontWeight: 700 }}>{a.winners.join(" & ")} <span className="muted">· {a.value}</span></div>
+            <div style={{ marginTop: 4, fontWeight: 700 }}>{winnerText(a.winners)} <span className="muted">· {a.value}</span></div>
           </div>
         </div>
       ))}

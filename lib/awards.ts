@@ -28,6 +28,12 @@ export function feedEvents(config: Config, cells: Cells, limit = 15): FeedEvent[
   return out.sort((a, b) => b.t - a.t).slice(0, limit);
 }
 
+/** "A & B & C & 5 more": keeps big ties readable on a phone. */
+export function winnerText(names: string[], max = 3): string {
+  if (names.length <= max) return names.join(" & ");
+  return `${names.slice(0, max).join(", ")} & ${names.length - max} more`;
+}
+
 export type Award = { id: string; emoji: string; title: string; blurb: string; winners: string[]; value: string };
 
 /** Who leads a per-player stat (ties share it). Returns [] if nobody scored above zero. */
@@ -60,7 +66,9 @@ export function computeAwards(config: Config, cells: Cells): Award[] {
   add("spill", "💦", "Butterfingers", "Most spills", leaders(per((c) => c.pen.spill ?? 0)), (v) => `${v} spills`);
   add("hazard", "⚠️", "Hazard Magnet", "Most hazard penalties", leaders(per((c) => c.pen.hazard ?? 0)), (v) => `${v} hazards`);
   add("pee", "🚽", "Tiny Bladder", "Most bathroom breaks", leaders(per((c) => c.pen.pee ?? 0)), (v) => `${v} trips`);
-  add("mull", "🎂", "Mulligan Merchant", "Most mulligans used", leaders(per((c) => (c.mull ? 1 : 0))), (v) => `${v} used`);
+  // Everyone gets one mulligan, so using one isn't award-worthy.
+  const mull = leaders(per((c) => (c.mull ? 1 : 0)));
+  add("mull", "🎂", "Mulligan Merchant", "Most mulligans used", mull.v >= 2 ? mull : { names: [], v: 0 }, (v) => `${v} used`);
   add("bonus", "🌟", "Bonus Hunter", "Most bonuses claimed", leaders(per((c) => BONUSES.reduce((s, b) => s + (c.bon[b.id] ?? 0), 0))), (v) => `${v} bonuses`);
   add("slow", "🐢", "Slowest Sipper", "Most sips on a single hole", leaders(totals.map((t) => ({ name: t.player.name, v: Math.max(0, ...config.holes.map((h) => cells[cellKey(t.player.id, h.id)]?.sips ?? 0)) }))), (v) => `${v} sips`);
   add("collapse", "📉", "Biggest Collapse", "Worst single hole vs par", leaders(totals.map((t) => ({ name: t.player.name, v: Math.max(0, ...config.holes.map((h) => { const c = cells[cellKey(t.player.id, h.id)]; return c && isPlayed(c) ? holeScore(c, h) - h.par : 0; })) }))), (v) => `+${v} on one hole`);

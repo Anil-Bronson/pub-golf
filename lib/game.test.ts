@@ -114,3 +114,24 @@ describe("team names", () => {
     expect(checkTeamName(c, "t1", c.teams[0].name)).toEqual({ name: c.teams[0].name });
   });
 });
+
+import { searchPlayers, typoDistance } from "./game";
+
+describe("drunk typos", () => {
+  it("forgives one typo on longer answers only", () => {
+    expect(answerMatches("testvile", ["Testville"])).toBe(true);
+    expect(answerMatches("tsetville", ["Testville"])).toBe(true);
+    expect(answerMatches("tesvile", ["Testville"])).toBe(false);
+    expect(answerMatches("ty", ["tv"])).toBe(false);
+    expect(typoDistance("kate", "kaet")).toBe(1);
+  });
+  it("name search finds close names", () => {
+    const ps = [{ name: "Kate" }, { name: "Savannah Bacchus" }, { name: "Linda" }];
+    expect(searchPlayers(ps, "sav").list.map((p) => p.name)).toEqual(["Savannah Bacchus"]);
+    const r = searchPlayers(ps, "kaet");
+    expect(r.fuzzy).toBe(true);
+    expect(r.list[0].name).toBe("Kate");
+    expect(searchPlayers(ps, "bachus").list[0].name).toBe("Savannah Bacchus");
+    expect(searchPlayers(ps, "zzzzzz").list).toEqual([]);
+  });
+});

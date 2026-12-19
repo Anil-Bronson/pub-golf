@@ -29,9 +29,15 @@ function apply(c: Config, b: Body): Config | string {
     case "addPlayer": {
       const name = String(b.name ?? "").trim().slice(0, 40);
       if (!name) return "Name required";
-      let id = slug(name) || "player";
-      while (c.players.some((p) => p.id === id)) id += "-2";
-      const teamId = typeof b.teamId === "string" && c.teams.some((t) => t.id === b.teamId) ? b.teamId : null;
+      const base = slug(name) || "player";
+      let id = base;
+      for (let n = 2; c.players.some((p) => p.id === id); n++) id = `${base}-${n}`;
+      let teamId = typeof b.teamId === "string" && c.teams.some((t) => t.id === b.teamId) ? b.teamId : null;
+      // Mid-game arrivals go straight onto the smallest team so a captain can score them right away.
+      if (!teamId && c.phase === "play" && c.teams.length) {
+        const size = (tid: string) => c.players.filter((p) => p.here && p.teamId === tid).length;
+        teamId = [...c.teams].sort((x, y) => size(x.id) - size(y.id))[0].id;
+      }
       return { ...c, players: [...c.players, { id, name, here: true, na: false, teamId }] };
     }
     case "removePlayer":
@@ -189,7 +195,7 @@ export async function POST(req: Request) {
   const next = apply(config, body);
   if (typeof next === "string") return NextResponse.json({ error: next }, { status: 400 });
   if (next !== config) await saveConfig(next);
-  // New or cleared teams start with fresh names.
-  if (body.action === "drawCaptains" || body.action === "resetTeams") await clearTeamNames();
+  // New teams reuse ids t1..tN, so names and drawn hazard cards from the old teams must go.
+  if (body.action === "drawCaptains" || body.action === "resetTeams") await Promise.all([clearTeamNames(), clearHazardDraw(null)]);
   return NextResponse.json({ ok: true, config: next });
 }

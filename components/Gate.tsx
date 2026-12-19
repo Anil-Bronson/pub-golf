@@ -2,6 +2,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useGame } from "./useGame";
+import { searchPlayers } from "@/lib/game";
 
 type Step = "name" | "question" | "result";
 
@@ -59,6 +60,7 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
   if (!state) return <main className="wrap"><p className="muted">Loading…</p></main>;
 
   const players = [...state.config.players].sort((a, b) => a.name.localeCompare(b.name));
+  const found = searchPlayers(players, filter);
   const chosen = players.find((p) => p.id === pick);
   const enter = () => {
     localStorage.setItem("pg-me", pick!);
@@ -114,13 +116,15 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
         <>
           <h2 style={{ marginTop: 8 }}>Who are you?</h2>
           <input className="text" placeholder="Search your name" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          {found.fuzzy && found.list.length > 0 && <p className="small muted" style={{ marginTop: 10 }}>Did you mean…</p>}
           <div className="pickgrid" style={{ marginTop: 10 }}>
-            {players
-              .filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
-              .map((p) => (
-                <button key={p.id} className="pickbtn" onClick={() => choose(p.id)}>{p.name}</button>
-              ))}
+            {found.list.map((p) => (
+              <button key={p.id} className="pickbtn" onClick={() => choose(p.id)}>{p.name}</button>
+            ))}
           </div>
+          {found.list.length === 0 && (
+            <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => setFilter("")}>No match. Show everyone</button>
+          )}
           <p className="small muted" style={{ marginTop: 14 }}>Not on the list? Find Anil and he&apos;ll add you.</p>
         </>
       )}

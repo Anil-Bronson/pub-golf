@@ -26,7 +26,7 @@ describe("awards", () => {
   it("gives butterfingers and slowest sipper to Kate", () => {
     expect(a.spill.winners).toEqual(["Kate"]);
     expect(a.slow.winners).toEqual(["Kate"]);
-    expect(a.mull.winners).toEqual(["Kate"]);
+    expect(a.mull).toBeUndefined(); // one mulligan is the normal allowance, not an award
   });
   it("skips awards nobody earned", () => {
     expect(a.pee).toBeUndefined();
@@ -41,5 +41,13 @@ describe("hazard deck", () => {
     for (const h of c.holes) draws[`t1:${h.id}`] = pickHazard(c, draws, "t1", Math.random);
     expect(new Set(Object.values(draws)).size).toBe(c.holes.length);
     expect(Object.values(draws).every((d) => HAZARD_DECK.includes(d))).toBe(true);
+  });
+});
+
+import { winnerText } from "./awards";
+describe("winnerText", () => {
+  it("trims long ties", () => {
+    expect(winnerText(["A", "B"])).toBe("A & B");
+    expect(winnerText(["A", "B", "C", "D", "E"])).toBe("A, B, C & 2 more");
   });
 });

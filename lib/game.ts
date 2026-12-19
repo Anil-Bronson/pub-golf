@@ -61,9 +61,44 @@ export type Entries = Record<string, Entry>;
 /** Accept an answer if, ignoring case/punctuation/spaces, it matches any accepted answer. */
 export const normAnswer = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+/** Edit distance (insert/delete/substitute/swap adjacent), for forgiving drunk typos. */
+export function typoDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  return d[a.length][b.length];
+}
+
+/** Exact match after normalising; answers of 5+ letters also forgive one typo. */
 export function answerMatches(guess: string, accepted: string[]): boolean {
   const g = normAnswer(guess);
-  return !!g && accepted.some((a) => normAnswer(a) === g);
+  if (!g) return false;
+  return accepted.some((a) => {
+    const n = normAnswer(a);
+    return !!n && (n === g || (n.length >= 5 && typoDistance(n, g) <= 1));
+  });
+}
+
+/** Players matching a search; if nothing contains it, the closest names (typo-tolerant). */
+export function searchPlayers<T extends { name: string }>(players: T[], q: string): { list: T[]; fuzzy: boolean } {
+  const query = normAnswer(q);
+  if (!query) return { list: players, fuzzy: false };
+  const exact = players.filter((p) => normAnswer(p.name).includes(query));
+  if (exact.length) return { list: exact, fuzzy: false };
+  const words = (name: string) => name.split(/\s+/).map(normAnswer).filter(Boolean);
+  // Compare against the start of each word so "kaet" finds Kate and "sav" finds Savannah.
+  const score = (p: T) => Math.min(99, ...words(p.name).map((w) => typoDistance(w.slice(0, query.length), query)));
+  const close = players
+    .map((p) => ({ p, d: score(p) }))
+    .filter((x) => x.d <= Math.max(1, Math.floor(query.length / 3)))
+    .sort((x, y) => x.d - y.d)
+    .map((x) => x.p);
+  return { list: close.slice(0, 8), fuzzy: true };
 }
 
 export const PENALTIES = [
