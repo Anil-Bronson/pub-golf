@@ -6,9 +6,8 @@ import { clearCells, clearEntries, getConfig, getGate, saveConfig, saveGate } fr
 
 export const dynamic = "force-dynamic";
 
-function hostPin(): string | null {
-  if (process.env.HOST_PIN) return process.env.HOST_PIN;
-  return process.env.NODE_ENV === "production" ? null : "1227";
+function hostPin(): string {
+  return process.env.HOST_PIN || "6767";
 }
 
 type Body = Record<string, unknown> & { action: string };
@@ -139,7 +138,6 @@ function apply(c: Config, b: Body): Config | string {
 
 export async function POST(req: Request) {
   const pin = hostPin();
-  if (!pin) return NextResponse.json({ error: "HOST_PIN is not set on the server" }, { status: 500 });
   if (req.headers.get("x-host-pin") !== pin) return NextResponse.json({ error: "Wrong PIN" }, { status: 401 });
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.action) return NextResponse.json({ error: "bad request" }, { status: 400 });
