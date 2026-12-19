@@ -22,6 +22,13 @@ const mem = globalThis as unknown as { __pg?: { config: Config | null; cells: Ce
 mem.__pg ??= { config: null, cells: {}, entries: {}, gate: null };
 
 export const usingRedis = !!redis;
+/** Which storage env vars exist (names only, never values) — for diagnosing deploys. */
+export const storageInfo = {
+  mode: redis ? "redis" : "memory",
+  env: ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "REDIS_URL", "KV_URL"].filter(
+    (k) => !!process.env[k],
+  ),
+};
 
 export async function getConfig(): Promise<Config> {
   if (redis) {

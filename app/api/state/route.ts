@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCells, getConfig, getEntries, getGate } from "@/lib/store";
+import { getCells, getConfig, getEntries, getGate, storageInfo } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function GET() {
   const [config, cells, entries, gate] = await Promise.all([getConfig(), getCells(), getEntries(), getGate()]);
   // Only the question and hint go out; accepted answers stay on the server.
   const question = { text: gate.question, hint: gate.hint, enabled: !!gate.question && gate.answers.length > 0 };
-  const body = { config, cells, entries, question };
+  const body = { config, cells, entries, question, storage: storageInfo };
   cached = { at: Date.now(), body };
   return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
 }
