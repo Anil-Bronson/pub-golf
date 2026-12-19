@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { fmtToPar, playerTotals, teamStandings } from "@/lib/game";
+import { feedEvents } from "@/lib/awards";
 import { useGame } from "@/components/useGame";
 
 const cls = (n: number) => (n < 0 ? "under" : n > 0 ? "over" : "");
@@ -8,7 +10,7 @@ const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? String(i + 1);
 
 export default function Board() {
   const { state } = useGame();
-  const [tab, setTab] = useState<"teams" | "players">("teams");
+  const [tab, setTab] = useState<"teams" | "players" | "feed">("teams");
   const [open, setOpen] = useState<string | null>(null);
   if (!state) return <p className="muted">Loading…</p>;
   const { config, cells } = state;
@@ -16,15 +18,18 @@ export default function Board() {
   const players = playerTotals(config, cells)
     .filter((p) => p.thru > 0)
     .sort((a, b) => a.toPar - b.toPar || b.thru - a.thru);
+  const feed = feedEvents(config, cells, 25);
   const teamName = (id: string | null) => config.teams.find((t) => t.id === id)?.name ?? "";
 
   return (
     <>
       <h1>🏆 Leaderboard</h1>
       <p className="sub">Live · updates every few seconds · lowest score wins</p>
-      <div className="seg">
+      <Link href="/awards" className="btn gold" style={{ width: "100%", marginBottom: 12 }}>🏅 Awards &amp; podium</Link>
+      <div className="seg" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
         <button className={tab === "teams" ? "on" : ""} onClick={() => setTab("teams")}>Teams</button>
         <button className={tab === "players" ? "on" : ""} onClick={() => setTab("players")}>Players</button>
+        <button className={tab === "feed" ? "on" : ""} onClick={() => setTab("feed")}>🔥 Shame</button>
       </div>
 
       {tab === "teams" && (
@@ -57,6 +62,18 @@ export default function Board() {
             );
           })}
           <p className="small muted">Team score = average strokes vs par per player, so team size doesn&apos;t matter. Tap a team to see everyone.</p>
+        </>
+      )}
+
+      {tab === "feed" && (
+        <>
+          {!feed.length && <div className="card muted">Nothing shameful yet. Give it an hour.</div>}
+          {feed.map((e) => (
+            <div key={e.key} className="card row">
+              <span style={{ fontSize: 26 }}>{e.emoji}</span>
+              <span className="grow">{e.text}</span>
+            </div>
+          ))}
         </>
       )}
 

@@ -1,9 +1,8 @@
 "use client";
 import { BONUSES, PENALTIES } from "@/lib/game";
 import { useGame } from "@/components/useGame";
+import { mapsUrl as mapUrl } from "@/components/Overlays";
 
-const mapUrl = (name: string, address: string) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name.split(" — ")[0]}, ${address}, North Vancouver, BC`)}`;
 
 export default function Course() {
   const { state } = useGame();
@@ -23,7 +22,11 @@ export default function Course() {
           </div>
           <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{h.name}</div>
           <div style={{ marginTop: 4 }}>🍺 {h.drink} <span className="muted">· NA: {h.na}</span></div>
-          {h.hazard && <div className="hazard">⚠️ {h.hazard}</div>}
+          {state.config.hazardMode === "deck" ? (
+            <div className="hazard">🃏 Hazard: captains draw a card when you get there</div>
+          ) : (
+            h.hazard && <div className="hazard">⚠️ {h.hazard}</div>
+          )}
           {h.address && (
             <a className="btn" style={{ marginTop: 10, width: "100%", minHeight: 46 }} href={mapUrl(h.name, h.address)} target="_blank" rel="noreferrer">
               📍 {h.address} — open in Maps

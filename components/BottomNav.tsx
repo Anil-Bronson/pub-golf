@@ -11,7 +11,7 @@ const TABS = [
 
 export default function BottomNav() {
   const path = usePathname();
-  if (path.startsWith("/host")) return null;
+  if (path.startsWith("/host") || path.startsWith("/qr")) return null;
   return (
     <nav className="tabs">
       {TABS.map((t) => (

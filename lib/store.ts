@@ -1,6 +1,7 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
-import type { Cell, Cells, Config, Entries, Entry } from "./game";
+import { EMPTY_BROADCAST } from "./game";
+import type { Broadcast, Cell, Cells, Config, Entries, Entry, HazardDraws } from "./game";
 import { seedConfig } from "./seed";
 
 // Vercel's Upstash integration sets KV_REST_API_*; a direct Upstash setup sets UPSTASH_REDIS_REST_*.
@@ -29,6 +30,8 @@ const CONFIG_KEY = "pg:config";
 // Team names live in their own hash so captains renaming at the same time can't overwrite
 // each other (or a host change) the way a read-modify-write of the whole config could.
 const TEAMNAMES_KEY = "pg:teamnames";
+const BROADCAST_KEY = "pg:broadcast";
+const HAZARDS_KEY = "pg:hazards";
 const CELLS_KEY = "pg:cells";
 const ENTRIES_KEY = "pg:entries";
 const GATE_KEY = "pg:gate";
@@ -38,9 +41,11 @@ export type Gate = { question: string; answers: string[]; hint: string };
 const DEFAULT_GATE: Gate = { question: "", answers: [], hint: "" };
 
 // In-memory fallback for local development.
-const mem = globalThis as unknown as { __pg?: { config: Config | null; cells: Cells; entries: Entries; gate: Gate | null; teamNames: Record<string, string> } };
-mem.__pg ??= { config: null, cells: {}, entries: {}, gate: null, teamNames: {} };
+const mem = globalThis as unknown as { __pg?: { config: Config | null; cells: Cells; entries: Entries; gate: Gate | null; teamNames: Record<string, string>; broadcast: Broadcast | null; hazards: HazardDraws } };
+mem.__pg ??= { config: null, cells: {}, entries: {}, gate: null, teamNames: {}, broadcast: null, hazards: {} };
 mem.__pg.teamNames ??= {};
+mem.__pg.hazards ??= {};
+mem.__pg.broadcast ??= null;
 
 export const usingRedis = !!redis;
 /** Which storage env vars exist (names only, never values) — for diagnosing deploys. */
@@ -131,4 +136,39 @@ export async function getGate(): Promise<Gate> {
 export async function saveGate(g: Gate): Promise<void> {
   if (redis) await redis.set(GATE_KEY, g);
   else mem.__pg!.gate = g;
+}
+
+export async function getBroadcast(): Promise<Broadcast> {
+  if (redis) return (await redis.get<Broadcast>(BROADCAST_KEY)) ?? EMPTY_BROADCAST;
+  return mem.__pg!.broadcast ?? EMPTY_BROADCAST;
+}
+
+export async function saveBroadcast(b: Broadcast): Promise<void> {
+  if (redis) await redis.set(BROADCAST_KEY, b);
+  else mem.__pg!.broadcast = b;
+}
+
+export async function getHazardDraws(): Promise<HazardDraws> {
+  if (redis) return ((await redis.hgetall<Record<string, string>>(HAZARDS_KEY)) ?? {}) as HazardDraws;
+  return mem.__pg!.hazards;
+}
+
+/** Record a draw only if this team hasn't drawn for this hole yet. Returns the card that stuck. */
+export async function drawHazardOnce(key: string, card: string): Promise<string> {
+  if (redis) {
+    const won = await redis.hsetnx(HAZARDS_KEY, key, card);
+    if (won) return card;
+    return (await redis.hget<string>(HAZARDS_KEY, key)) ?? card;
+  }
+  return (mem.__pg!.hazards[key] ??= card);
+}
+
+export async function clearHazardDraw(key: string | null): Promise<void> {
+  if (redis) {
+    if (key) await redis.hdel(HAZARDS_KEY, key);
+    else await redis.del(HAZARDS_KEY);
+    return;
+  }
+  if (key) delete mem.__pg!.hazards[key];
+  else mem.__pg!.hazards = {};
 }

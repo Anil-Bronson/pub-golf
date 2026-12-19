@@ -33,6 +33,7 @@ export type Config = {
   drawId: number; // bumps every captain draw so phones can animate the reveal
   draftOrder: string[]; // captain ids in snake order, one entry per pick
   picks: string[]; // player ids picked in the draft, in order (for undo)
+  hazardMode?: HazardMode; // "fixed" = host-written hazard per hole; "deck" = captains draw a card
 };
 
 export type Cell = {
@@ -40,7 +41,16 @@ export type Cell = {
   pen: Record<string, number>;
   bon: Record<string, number>;
   mull: boolean;
+  t?: number; // last saved (server time, ms) — orders the shame feed
 };
+
+/** Host-to-everyone messages: where the group is now, plus a one-line announcement. */
+export type Broadcast = { nowHoleId: string | null; message: string; msgId: number };
+export const EMPTY_BROADCAST: Broadcast = { nowHoleId: null, message: "", msgId: 0 };
+
+/** Hazard cards drawn from the deck, keyed `${teamId}:${holeId}`. */
+export type HazardDraws = Record<string, string>;
+export type HazardMode = "fixed" | "deck";
 
 export type Cells = Record<string, Cell>; // key = `${playerId}:${holeId}`
 

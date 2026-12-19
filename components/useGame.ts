@@ -1,9 +1,16 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Cell, Cells, Config, Entries } from "@/lib/game";
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { Broadcast, Cell, Cells, Config, Entries, HazardDraws } from "@/lib/game";
 
 export type Question = { text: string; hint: string; enabled: boolean };
-type State = { config: Config; cells: Cells; entries: Entries; question: Question };
+export type State = {
+  config: Config;
+  cells: Cells;
+  entries: Entries;
+  question: Question;
+  broadcast: Broadcast;
+  hazards: HazardDraws;
+};
 
 const POLL_MS = 4000;
 // The server caches state for up to 2s per instance, so a poll can return data from
@@ -17,7 +24,7 @@ type Recent = Record<string, { cell: Cell | null; until: number }>;
 const EMPTY: Cell = { sips: 0, pen: {}, bon: {}, mull: false };
 
 /** Polls the shared game state. Local edits (pending, then recently saved) win over polled data. */
-export function useGame() {
+function useGameSource() {
   const [state, setState] = useState<State | null>(null);
   const [offline, setOffline] = useState(false);
   const pending = useRef<PendingCells>({});
@@ -74,6 +81,21 @@ export function useGame() {
   }, []);
 
   return { state, offline, refresh, setState, setConfig, pending, confirm };
+}
+
+type GameValue = ReturnType<typeof useGameSource>;
+const GameCtx = createContext<GameValue | null>(null);
+
+/** One poller for the whole app; every page and overlay reads the same state. */
+export function GameProvider({ children }: { children: React.ReactNode }) {
+  const value = useGameSource();
+  return createElement(GameCtx.Provider, { value }, children);
+}
+
+export function useGame(): GameValue {
+  const v = useContext(GameCtx);
+  if (!v) throw new Error("useGame must be used inside <GameProvider>");
+  return v;
 }
 
 export function getHostPin(): string | null {

@@ -35,6 +35,7 @@ export async function POST(req: Request) {
     pen: cleanCounts(body.cell?.pen, PENALTIES),
     bon: cleanCounts(body.cell?.bon, BONUSES),
     mull: !!body.cell?.mull,
+    t: Date.now(),
   };
   const needsCells = cell.mull || ONCE_BONUSES.some((id) => cell.bon[id]);
   const cells = needsCells ? await getCells() : {};

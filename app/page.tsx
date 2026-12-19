@@ -7,6 +7,7 @@ import {
 } from "@/lib/game";
 import { useGame } from "@/components/useGame";
 import TeamNameSheet from "@/components/TeamNameSheet";
+import { HAZARD_DECK } from "@/lib/hazards";
 
 type Undo = { key: string; prev: Cell | undefined; label: string };
 
@@ -214,7 +215,11 @@ export default function ScorePage() {
         </div>
         <div className="name">{hole.name}</div>
         <div style={{ marginTop: 4 }}>🍺 {hole.drink} <span className="muted">· NA: {hole.na}</span></div>
-        {hole.hazard && <div className="hazard">⚠️ {hole.hazard}</div>}
+        {config.hazardMode === "deck" ? (
+          <HazardDraw teamId={team.id} holeId={hole.id} drawn={state.hazards[`${team.id}:${hole.id}`]} onDrawn={(key, card) => setState((s) => (s ? { ...s, hazards: { ...s.hazards, [key]: card } } : s))} />
+        ) : (
+          hole.hazard && <div className="hazard">⚠️ {hole.hazard}</div>
+        )}
       </div>
 
       {members.map((p) => (
@@ -237,7 +242,7 @@ export default function ScorePage() {
             Next hole → {config.holes[hi + 1].name.split(" — ")[0]}
           </button>
         ) : (
-          <Link className="btn big gold" href="/board">🏆 See the final leaderboard</Link>
+          <Link className="btn big gold" href="/awards">🏅 Awards &amp; podium</Link>
         )}
       </div>
       <p className="small muted" style={{ textAlign: "center" }}>Captain: {capName} · scores save automatically</p>
@@ -261,6 +266,40 @@ function totalFor(config: Config, cells: Record<string, Cell>, playerId: string)
     if (isPlayed(c)) { s += holeScore(c!, h); par += h.par; }
   }
   return { strokes: s, toPar: s - par };
+}
+
+/** Slot-machine draw of this team's hazard card for the hole (one per team per hole, decided server-side). */
+function HazardDraw({ teamId, holeId, drawn, onDrawn }: {
+  teamId: string; holeId: string; drawn?: string; onDrawn: (key: string, card: string) => void;
+}) {
+  const [spin, setSpin] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const draw = async () => {
+    setErr(null);
+    const t = setInterval(() => setSpin(HAZARD_DECK[Math.floor(Math.random() * HAZARD_DECK.length)]), 80);
+    try {
+      const [r] = await Promise.all([
+        fetch("/api/hazard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teamId, holeId }) }),
+        new Promise((res) => setTimeout(res, 1800)), // let it spin
+      ]);
+      const j = await (r as Response).json();
+      if (!(r as Response).ok) throw new Error(j.error);
+      onDrawn(j.key, j.card);
+    } catch (e) {
+      setErr((e as Error).message || "No signal, try again");
+    } finally {
+      clearInterval(t);
+      setSpin(null);
+    }
+  };
+  if (spin) return <div className="hazard" style={{ opacity: 0.8 }}>🃏 {spin}</div>;
+  if (drawn) return <div className="hazard pop">🃏 <b>Hazard:</b> {drawn}</div>;
+  return (
+    <>
+      <button className="btn gold" style={{ width: "100%", marginTop: 10 }} onClick={draw}>🃏 Draw your hazard</button>
+      {err && <div className="banner err" style={{ marginTop: 8 }}>{err}</div>}
+    </>
+  );
 }
 
 function Header() {

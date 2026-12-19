@@ -40,7 +40,7 @@ export default function Gate({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [me, setMe] = useState<string | null | undefined>(undefined);
   useEffect(() => setMe(localStorage.getItem("pg-me")), []);
-  if (path.startsWith("/host") || me) return <>{children}</>;
+  if (path.startsWith("/host") || path.startsWith("/qr") || me) return <>{children}</>;
   if (me === undefined) return <main className="wrap"><p className="muted">Loading…</p></main>;
   return <GateScreen onEnter={setMe} />;
 }

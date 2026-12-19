@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   Config, Hole, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
 } from "@/lib/game";
-import { clearCells, clearEntries, clearTeamNames, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
+import { clearCells, clearEntries, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +37,8 @@ function apply(c: Config, b: Body): Config | string {
     case "removePlayer":
       if (c.teams.some((t) => t.captainId === pid)) return "Can't remove a captain";
       return { ...c, players: c.players.filter((p) => p.id !== pid) };
+    case "setHazardMode":
+      return { ...c, hazardMode: b.mode === "deck" ? "deck" : "fixed" };
     case "setTeamCount":
       return { ...c, teamCount: Math.max(2, Math.min(10, Number(b.n) || 6)) };
     case "drawCaptains": {
@@ -143,6 +145,22 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.action) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
+  if (body.action === "setNow" || body.action === "announce" || body.action === "clearAnnouncement") {
+    const b = await getBroadcast();
+    const holes = (await getConfig()).holes;
+    const next =
+      body.action === "setNow"
+        ? { ...b, nowHoleId: holes.some((h) => h.id === body.holeId) ? String(body.holeId) : null }
+        : body.action === "announce"
+          ? { ...b, message: String(body.message ?? "").trim().slice(0, 140), msgId: b.msgId + 1 }
+          : { ...b, message: "" };
+    await saveBroadcast(next);
+    return NextResponse.json({ ok: true, broadcast: next });
+  }
+  if (body.action === "resetHazardDraw") {
+    await clearHazardDraw(body.teamId && body.holeId ? `${body.teamId}:${body.holeId}` : null);
+    return NextResponse.json({ ok: true });
+  }
   if (body.action === "getGate") return NextResponse.json({ ok: true, gate: await getGate() });
   if (body.action === "setGate") {
     const answers = String(body.answers ?? "").split(",").map((a) => a.trim()).filter(Boolean).slice(0, 20);

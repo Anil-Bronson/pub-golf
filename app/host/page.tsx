@@ -43,7 +43,8 @@ function PinPad({ onOk }: { onOk: () => void }) {
 }
 
 function HostPanel() {
-  const { state, setConfig, refresh } = useGame();
+  const { state, setConfig, setState, refresh } = useGame();
+  const [announce, setAnnounce] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [newName, setNewName] = useState("");
@@ -64,7 +65,9 @@ function HostPanel() {
     try {
       const r = await hostCall(action, body);
       if (r.config) setConfig(r.config);
-      else refresh();
+      const bc = (r as { broadcast?: import("@/lib/game").Broadcast }).broadcast;
+      if (bc) setState((s) => (s ? { ...s, broadcast: bc } : s));
+      if (!r.config && !bc) refresh();
       if (ok) setMsg({ text: ok });
       return true;
     } catch (e) {
@@ -96,6 +99,60 @@ function HostPanel() {
         <Link href="/" className="btn grow">⛳ Fix scores</Link>
       </div>
       <p className="small muted">To fix a score: Score → Switch → pick any team.</p>
+
+      {/* ---------- Live controls ---------- */}
+      <h2>📍 We&apos;re at…</h2>
+      <div className="pickgrid">
+        {config.holes.map((h, i) => {
+          const on = state.broadcast.nowHoleId === h.id;
+          return (
+            <button key={h.id} className="pickbtn" style={on ? { background: "var(--green)", color: "#052e16" } : undefined}
+              disabled={busy} onClick={() => act("setNow", { holeId: on ? null : h.id })}>
+              {i + 1}. {h.name.split(" — ")[0]}
+            </button>
+          );
+        })}
+      </div>
+      <p className="small muted">Shows a “NOW” banner with a Maps link on every phone. Tap again to clear.</p>
+
+      <h2>📢 Announcement</h2>
+      <form className="row" onSubmit={async (e) => {
+        e.preventDefault();
+        if (await act("announce", { message: announce }, "Sent to everyone")) setAnnounce("");
+      }}>
+        <input className="text grow" value={announce} maxLength={140} onChange={(e) => setAnnounce(e.target.value)} placeholder="Message everyone" />
+        <button className="btn primary" disabled={busy || !announce.trim()}>Send</button>
+      </form>
+      <div className="chips">
+        {["Leaving in 5 min! 🚶", "Last call, finish up! 🍺", "Group photo! 📸", "Water break 💧", "Roll call! Is everyone here? 🙋"].map((m) => (
+          <button key={m} className="chip" disabled={busy} onClick={() => act("announce", { message: m }, "Sent to everyone")}>{m}</button>
+        ))}
+      </div>
+      {state.broadcast.message && (
+        <div className="spread small" style={{ marginTop: 8 }}>
+          <span className="muted">Showing: “{state.broadcast.message}”</span>
+          <button className="btn ghost" style={{ minHeight: 36 }} onClick={() => act("clearAnnouncement")}>Clear</button>
+        </div>
+      )}
+
+      <h2>📱 Join QR</h2>
+      <Link href="/qr" className="btn big gold">Show the QR code</Link>
+
+      <h2>🃏 Hazards</h2>
+      <div className="card">
+        <div className="seg" style={{ marginBottom: 8 }}>
+          <button className={(config.hazardMode ?? "fixed") === "fixed" ? "on" : ""} onClick={() => act("setHazardMode", { mode: "fixed" })}>Fixed per hole</button>
+          <button className={config.hazardMode === "deck" ? "on" : ""} onClick={() => act("setHazardMode", { mode: "deck" })}>Draw from deck</button>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>
+          {config.hazardMode === "deck"
+            ? "Each captain taps “Draw hazard” at every bar and gets a random card. No repeats per team."
+            : "Everyone gets the hazard written on each hole (edit them under Course & pars)."}
+        </p>
+        {config.hazardMode === "deck" && Object.keys(state.hazards).length > 0 && (
+          <button className="btn ghost" style={{ marginTop: 8, width: "100%" }} onClick={() => confirm("Clear every drawn hazard card?") && act("resetHazardDraw", {}, "Hazard draws cleared")}>Clear drawn cards</button>
+        )}
+      </div>
 
       {/* ---------- Gate question ---------- */}
       <h2>🎂 Entry question about you</h2>
