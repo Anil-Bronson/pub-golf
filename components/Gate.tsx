@@ -5,6 +5,36 @@ import { useGame } from "./useGame";
 
 type Step = "name" | "question" | "result";
 
+// Roasts for wrong answers. First miss is gentle, then it gets personal.
+const FIRST_MISS = [
+  "I can't believe you didn't know this… 😐",
+  "Wow. Okay. Anil will be hearing about this.",
+  "Nope! 🙅 That's a no from the birthday boy.",
+  "Bold answer. Wrong, but bold.",
+];
+const REPEAT_MISS = [
+  "{n}… are you even friends with Anil?",
+  "Do you actually know Anil or did you just come for the beer? 🍺",
+  "That bonus mulligan is long gone. Keep guessing though.",
+  "Anil is crying somewhere right now. 😢",
+  "Should we check your invite? 🧐",
+  "Incredible. Every answer except the right one.",
+  "Somewhere, a stranger knows this better than you, {n}.",
+  "You've been to how many of his birthdays?? 🎂",
+  "This is going straight into the birthday speech. 🎤",
+  "Wrong again. Sip of shame. 🫗",
+  "Not even close. Like, sand-trap close.",
+  "{n}, I'm not mad. I'm just disappointed.",
+];
+let lastRoast = "";
+function roast(tries: number, name: string): string {
+  const pool = tries <= 1 ? FIRST_MISS : REPEAT_MISS;
+  let line = lastRoast;
+  while (line === lastRoast) line = pool[Math.floor(Math.random() * pool.length)];
+  lastRoast = line;
+  return line.replaceAll("{n}", name);
+}
+
 /** First-visit gate: pick your name, answer the question about Anil. First try right = bonus mulligan. */
 export default function Gate({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -50,7 +80,7 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
         setBonus(!!j.entry?.bonus);
         setStep("result");
       } else {
-        setMsg({ text: ["Nope! 🙅 Try again.", "Still no… how well do you know Anil?", "Wrong again 😬"][Math.min(j.entry.tries - 1, 2)], hint: j.hint });
+        setMsg({ text: roast(j.entry.tries, chosen?.name.split(" ")[0] ?? "friend"), hint: j.hint });
         setAnswer("");
       }
     } catch (e) {
