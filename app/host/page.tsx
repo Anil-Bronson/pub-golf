@@ -203,10 +203,21 @@ function HostPanel() {
                 <button className={`toggle ${p.here ? "on" : ""}`} onClick={() => act("setHere", { playerId: p.id, here: !p.here })}>{p.here ? "Here" : "Away"}</button>
               </div>
               {config.teams.length > 0 && !isCap && (
-                <select className="text" style={{ marginTop: 6, minHeight: 40 }} value={p.teamId ?? ""} onChange={(ev) => act("assign", { playerId: p.id, teamId: ev.target.value })}>
-                  <option value="">— no team —</option>
-                  {config.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+                <div className="row" style={{ marginTop: 6, gap: 6 }}>
+                  <select className="text grow" style={{ minHeight: 40 }} value={p.teamId ?? ""} onChange={(ev) => act("assign", { playerId: p.id, teamId: ev.target.value })}>
+                    <option value="">— no team —</option>
+                    {config.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                  {p.teamId && config.phase !== "draft" && (
+                    <button
+                      className="btn ghost small"
+                      style={{ minHeight: 40, whiteSpace: "nowrap" }}
+                      onClick={() => confirm(`Make ${p.name} captain of ${teamOf(p.teamId)?.name}? Only they'll be able to enter scores.`) && act("makeCaptain", { playerId: p.id }, `${p.name} is captain`)}
+                    >
+                      👑 Make captain
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           );

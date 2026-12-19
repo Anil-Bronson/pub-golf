@@ -88,6 +88,14 @@ function apply(c: Config, b: Body): Config | string {
       if (c.teams.some((t) => t.captainId === pid)) return "Captains stay on their team";
       return setPlayer((p) => ({ ...p, teamId }));
     }
+    case "makeCaptain": {
+      // Hand the scorecard to someone else (dead phone, captain too far gone).
+      const pl = c.players.find((p) => p.id === pid);
+      if (!pl?.teamId) return "Put them on a team first";
+      if (c.phase === "draft") return "Finish the draft first";
+      if (c.teams.some((t) => t.captainId === pid)) return "Already a captain";
+      return { ...c, teams: c.teams.map((t) => (t.id === pl.teamId ? { ...t, captainId: pid } : t)) };
+    }
     case "renameTeam":
       return {
         ...c,

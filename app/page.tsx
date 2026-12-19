@@ -5,7 +5,7 @@ import {
   BONUSES, Cell, Config, Hole, ONCE_BONUSES, PENALTIES, Player, bonusUsedElsewhere, cellKey, emptyCell, fmtToPar, holeScore, isPlayed,
   mulliganAllowance, mulligansUsed,
 } from "@/lib/game";
-import { useGame } from "@/components/useGame";
+import { getHostPin, useGame } from "@/components/useGame";
 import TeamNameSheet from "@/components/TeamNameSheet";
 import { HAZARD_DECK } from "@/lib/hazards";
 
@@ -23,7 +23,12 @@ export default function ScorePage() {
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const [storedCap, setStoredCap] = useState<string | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+  const [isHost, setIsHost] = useState(false);
+  const autoPicked = useRef(false);
   useEffect(() => {
+    setMe(localStorage.getItem("pg-me"));
+    setIsHost(!!getHostPin());
     // Stored as {teamId, captainId} so a redraw (which reuses team ids) can't silently
     // point a captain's phone at someone else's team. Older plain-id values still load.
     const raw = localStorage.getItem("pg-team");
@@ -54,20 +59,24 @@ export default function ScorePage() {
     [config],
   );
 
-  // Teams were redrawn under us → forget the old pick. A captain with no pick gets their own team.
+  // Only captains score, and only their own team. The host (PIN unlocked on this phone) can score any team.
+  // Also covers redraws and captain hand-offs: the phone follows whoever is captain now.
   useEffect(() => {
     if (!ready || !config) return;
+    const mine = config.teams.find((x) => x.captainId === me)?.id ?? null;
+    if (!isHost) {
+      if (teamId !== mine) chooseTeam(mine);
+      return;
+    }
     const t = config.teams.find((x) => x.id === teamId);
     if (teamId && (!t || (storedCap && t.captainId !== storedCap))) {
       chooseTeam(null);
       return;
     }
-    if (!teamId) {
-      const me = localStorage.getItem("pg-me");
-      const mine = config.teams.find((x) => x.captainId === me);
-      if (mine) chooseTeam(mine.id);
-    }
-  }, [ready, config, teamId, storedCap, chooseTeam]);
+    // Host: open on their own team once; after that, Switch must stay on the picker.
+    if (!teamId && mine && !autoPicked.current) chooseTeam(mine);
+    autoPicked.current = true;
+  }, [ready, config, teamId, storedCap, chooseTeam, me, isHost]);
 
   const cells = state?.cells ?? {};
   const team = config?.teams.find((t) => t.id === teamId);
@@ -225,11 +234,40 @@ export default function ScorePage() {
       </>
     );
 
+  if (!team && !isHost) {
+    const myTeam = config.teams.find((t) => t.id === config.players.find((p) => p.id === me)?.teamId);
+    const cap = config.players.find((p) => p.id === myTeam?.captainId);
+    const mt = me ? totalFor(config, cells, me) : null;
+    return (
+      <>
+        <Header />
+        <div className="card stack">
+          <h2 style={{ margin: 0 }}>📵 Captains keep score</h2>
+          {myTeam ? (
+            <p style={{ margin: 0 }}>
+              You&apos;re on <b>{myTeam.name}</b>. Tell <b>{cap?.name.split(" ")[0]}</b> your sips after every drink.
+            </p>
+          ) : (
+            <p style={{ margin: 0 }}>You&apos;re not on a team yet. Find Anil.</p>
+          )}
+          {mt && mt.played > 0 && (
+            <p style={{ margin: 0 }}>
+              Your score so far: <b>{mt.strokes}</b> <span className="muted">({fmtToPar(mt.toPar)})</span>
+            </p>
+          )}
+          <Link className="btn big primary" href="/board">🏆 Leaderboard</Link>
+          <Link className="btn big" href="/course">🗺️ Course &amp; rules</Link>
+        </div>
+        <p className="small muted" style={{ marginTop: 12 }}>Captain&apos;s phone died? Anil can hand the scorecard to someone else.</p>
+      </>
+    );
+  }
+
   if (!team)
     return (
       <>
         <Header />
-        <h2>Captain, which team are you scoring?</h2>
+        <h2>Host: which team are you scoring?</h2>
         {config.teams.map((t) => {
           const cap = config.players.find((p) => p.id === t.captainId);
           const n = config.players.filter((p) => p.teamId === t.id).length;
@@ -243,7 +281,7 @@ export default function ScorePage() {
             </button>
           );
         })}
-        <p className="small muted" style={{ marginTop: 16 }}>Not a captain? Check the 🏆 Leaderboard.</p>
+        <p className="small muted" style={{ marginTop: 16 }}>Only you (host) can switch teams. Captains are locked to their own.</p>
       </>
     );
 
@@ -259,7 +297,7 @@ export default function ScorePage() {
           <div style={{ fontWeight: 800, fontSize: 20 }}>{team.name}</div>
           <button className="rename" onClick={() => setNaming(true)}>✏️ Rename team</button>
         </div>
-        <button className="btn ghost small" style={{ minHeight: 40 }} onClick={() => chooseTeam(null)}>Switch</button>
+        {isHost && <button className="btn ghost small" style={{ minHeight: 40 }} onClick={() => chooseTeam(null)}>Switch</button>}
       </div>
 
       {offline && <div className="banner err" style={{ marginTop: 10 }}>No signal — scores are kept and will send when you&apos;re back online.</div>}
@@ -327,12 +365,12 @@ export default function ScorePage() {
 }
 
 function totalFor(config: Config, cells: Record<string, Cell>, playerId: string) {
-  let s = 0, par = 0;
+  let s = 0, par = 0, played = 0;
   for (const h of config.holes) {
     const c = cells[cellKey(playerId, h.id)];
-    if (isPlayed(c)) { s += holeScore(c!, h); par += h.par; }
+    if (isPlayed(c)) { s += holeScore(c!, h); par += h.par; played++; }
   }
-  return { strokes: s, toPar: s - par };
+  return { strokes: s, toPar: s - par, played };
 }
 
 /** Slot-machine draw of this team's hazard card for the hole (one per team per hole, decided server-side). */
