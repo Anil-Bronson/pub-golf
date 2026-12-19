@@ -1,0 +1,170 @@
+import { NextResponse } from "next/server";
+import {
+  Config, Hole, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
+} from "@/lib/game";
+import { clearCells, clearEntries, getConfig, getGate, saveConfig, saveGate } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+
+function hostPin(): string | null {
+  if (process.env.HOST_PIN) return process.env.HOST_PIN;
+  return process.env.NODE_ENV === "production" ? null : "1227";
+}
+
+type Body = Record<string, unknown> & { action: string };
+
+function apply(c: Config, b: Body): Config | string {
+  const pid = b.playerId as string;
+  const setPlayer = (fn: (p: Config["players"][number]) => Config["players"][number]) => ({
+    ...c,
+    players: c.players.map((p) => (p.id === pid ? fn(p) : p)),
+  });
+
+  switch (b.action) {
+    case "login":
+      return c;
+    case "setHere":
+      return setPlayer((p) => ({ ...p, here: !!b.here }));
+    case "setNA":
+      return setPlayer((p) => ({ ...p, na: !!b.na }));
+    case "addPlayer": {
+      const name = String(b.name ?? "").trim().slice(0, 40);
+      if (!name) return "Name required";
+      let id = slug(name) || "player";
+      while (c.players.some((p) => p.id === id)) id += "-2";
+      const teamId = typeof b.teamId === "string" && c.teams.some((t) => t.id === b.teamId) ? b.teamId : null;
+      return { ...c, players: [...c.players, { id, name, here: true, na: false, teamId }] };
+    }
+    case "removePlayer":
+      if (c.teams.some((t) => t.captainId === pid)) return "Can't remove a captain";
+      return { ...c, players: c.players.filter((p) => p.id !== pid) };
+    case "setTeamCount":
+      return { ...c, teamCount: Math.max(2, Math.min(10, Number(b.n) || 6)) };
+    case "drawCaptains": {
+      const caps = drawCaptains(c.players, c.teamCount, Math.random);
+      const next = makeTeams(c, caps, Math.random);
+      return { ...next, phase: "captains", drawId: c.drawId + 1, draftOrder: [], picks: [] };
+    }
+    case "startDraft": {
+      if (!c.teams.length) return "Draw captains first";
+      const caps = c.teams.map((t) => t.captainId);
+      return { ...c, phase: "draft", draftOrder: snakeOrder(caps, undrafted(c).length + c.teams.length * 2), picks: [] };
+    }
+    case "pick": {
+      const picker = currentPicker(c);
+      if (!picker) return "Draft is over";
+      const team = c.teams.find((t) => t.captainId === picker)!;
+      const target = c.players.find((p) => p.id === pid);
+      if (!target || target.teamId) return "Already picked";
+      const next = { ...setPlayer((p) => ({ ...p, teamId: team.id })), picks: [...c.picks, pid] };
+      return undrafted(next).length ? next : { ...next, phase: "play" };
+    }
+    case "undoPick": {
+      const last = c.picks[c.picks.length - 1];
+      if (!last) return c;
+      return {
+        ...c,
+        phase: "draft",
+        picks: c.picks.slice(0, -1),
+        players: c.players.map((p) => (p.id === last ? { ...p, teamId: null } : p)),
+      };
+    }
+    case "randomize": {
+      if (!c.teams.length) return "Draw captains first";
+      return { ...randomFill(c, Math.random), phase: "play" };
+    }
+    case "startPlay":
+      return { ...c, phase: "play" };
+    case "assign": {
+      const teamId = (b.teamId as string) || null;
+      if (c.teams.some((t) => t.captainId === pid)) return "Captains stay on their team";
+      return setPlayer((p) => ({ ...p, teamId }));
+    }
+    case "renameTeam":
+      return {
+        ...c,
+        teams: c.teams.map((t) => (t.id === b.teamId ? { ...t, name: String(b.name ?? t.name).slice(0, 30) } : t)),
+      };
+    case "resetTeams":
+      return {
+        ...c,
+        teams: [],
+        phase: "setup",
+        draftOrder: [],
+        picks: [],
+        players: c.players.map((p) => ({ ...p, teamId: null })),
+      };
+    case "updateHole": {
+      const h = b.hole as Hole;
+      return {
+        ...c,
+        holes: c.holes.map((x) =>
+          x.id === h.id
+            ? {
+                ...x,
+                name: String(h.name ?? x.name).slice(0, 60),
+                address: String(h.address ?? x.address).slice(0, 80),
+                drink: String(h.drink ?? x.drink).slice(0, 60),
+                na: String(h.na ?? x.na).slice(0, 60),
+                par: Math.max(1, Math.min(12, Number(h.par) || x.par)),
+                time: String(h.time ?? x.time ?? "").slice(0, 20),
+                hazard: String(h.hazard ?? x.hazard ?? "").slice(0, 120),
+              }
+            : x,
+        ),
+      };
+    }
+    case "addHole": {
+      const n = Math.max(0, ...c.holes.map((h) => Number(h.id.slice(1)) || 0)) + 1;
+      return {
+        ...c,
+        holes: [...c.holes, { id: `h${n}`, name: "New stop", address: "", drink: "Pint", na: "Soda", par: 4, time: "" }],
+      };
+    }
+    case "removeHole":
+      if (c.holes.length <= 1) return "Need at least one hole";
+      return { ...c, holes: c.holes.filter((h) => h.id !== b.holeId) };
+    case "moveHole": {
+      const i = c.holes.findIndex((h) => h.id === b.holeId);
+      const j = i + (b.dir === "up" ? -1 : 1);
+      if (i < 0 || j < 0 || j >= c.holes.length) return c;
+      const holes = [...c.holes];
+      [holes[i], holes[j]] = [holes[j], holes[i]];
+      return { ...c, holes };
+    }
+    default:
+      return "Unknown action";
+  }
+}
+
+export async function POST(req: Request) {
+  const pin = hostPin();
+  if (!pin) return NextResponse.json({ error: "HOST_PIN is not set on the server" }, { status: 500 });
+  if (req.headers.get("x-host-pin") !== pin) return NextResponse.json({ error: "Wrong PIN" }, { status: 401 });
+  const body = (await req.json().catch(() => null)) as Body | null;
+  if (!body?.action) return NextResponse.json({ error: "bad request" }, { status: 400 });
+
+  if (body.action === "getGate") return NextResponse.json({ ok: true, gate: await getGate() });
+  if (body.action === "setGate") {
+    const answers = String(body.answers ?? "").split(",").map((a) => a.trim()).filter(Boolean).slice(0, 20);
+    await saveGate({
+      question: String(body.question ?? "").trim().slice(0, 200),
+      answers,
+      hint: String(body.hint ?? "").trim().slice(0, 200),
+    });
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === "resetEntries") {
+    await clearEntries();
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === "resetScores") {
+    await clearCells();
+    return NextResponse.json({ ok: true });
+  }
+  const config = await getConfig();
+  const next = apply(config, body);
+  if (typeof next === "string") return NextResponse.json({ error: next }, { status: 400 });
+  if (next !== config) await saveConfig(next);
+  return NextResponse.json({ ok: true, config: next });
+}

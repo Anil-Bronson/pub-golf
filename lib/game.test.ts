@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  Cells, cellKey, currentPicker, drawCaptains, emptyCell, holeScore, makeTeams,
+  mulligansUsed, randomFill, snakeOrder, teamStandings, undrafted,
+} from "./game";
+import { seedConfig } from "./seed";
+
+const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
+const rng = seq([0.13, 0.77, 0.42, 0.91, 0.05, 0.6, 0.33, 0.88]);
+
+describe("scoring", () => {
+  const hole = seedConfig().holes[1]; // par 4
+  it("sips + penalties − bonuses", () => {
+    expect(holeScore({ sips: 3, pen: { spill: 1, pee: 1 }, bon: { bday: 1 }, mull: false }, hole)).toBe(3 + 1 + 2 - 2);
+  });
+  it("mulligan resets to par", () => {
+    expect(holeScore({ sips: 9, pen: { puke: 1 }, bon: {}, mull: true }, hole)).toBe(4);
+  });
+  it("team average ignores members who haven't played", () => {
+    let c = seedConfig();
+    c = makeTeams(c, ["anil-bronson"], rng);
+    c.players[1].teamId = "t1";
+    const cells: Cells = { [cellKey("anil-bronson", "h2")]: { ...emptyCell(), sips: 6 } };
+    const [s] = teamStandings(c, cells);
+    expect(s.playing).toBe(1);
+    expect(s.avgToPar).toBe(2);
+  });
+  it("counts mulligans per player", () => {
+    const c = seedConfig();
+    const cells: Cells = { [cellKey("nora", "h2")]: { ...emptyCell(), mull: true } };
+    expect(mulligansUsed(c, cells, "nora")).toBe(1);
+    expect(mulligansUsed(c, cells, "nora", "h2")).toBe(0);
+  });
+});
+
+describe("teams", () => {
+  it("birthday player is always a captain", () => {
+    for (let i = 0; i < 20; i++) {
+      const caps = drawCaptains(seedConfig().players, 6, Math.random);
+      expect(caps[0]).toBe("anil-bronson");
+      expect(new Set(caps).size).toBe(6);
+    }
+  });
+  it("only draws captains who are here", () => {
+    const players = seedConfig().players.map((p, i) => ({ ...p, here: i < 3 }));
+    expect(drawCaptains(players, 6, Math.random)).toHaveLength(3);
+  });
+  it("snake order", () => {
+    expect(snakeOrder(["a", "b", "c"], 7)).toEqual(["a", "b", "c", "c", "b", "a", "a"]);
+  });
+  it("random fill keeps sizes within 1 and assigns everyone", () => {
+    let c = seedConfig();
+    c = makeTeams(c, drawCaptains(c.players, 6, Math.random), Math.random);
+    c = randomFill(c, Math.random);
+    expect(undrafted(c)).toHaveLength(0);
+    const sizes = c.teams.map((t) => c.players.filter((p) => p.teamId === t.id).length);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+  });
+  it("draft picker follows snake order until everyone is picked", () => {
+    let c = seedConfig();
+    const caps = drawCaptains(c.players, 4, Math.random);
+    c = makeTeams(c, caps, Math.random);
+    c = { ...c, phase: "draft", draftOrder: snakeOrder(caps, undrafted(c).length) };
+    expect(currentPicker(c)).toBe(caps[0]);
+    const teamOf = (cid: string) => c.teams.find((t) => t.captainId === cid)!.id;
+    let guard = 0;
+    while (currentPicker(c) && guard++ < 100) {
+      const picker = currentPicker(c)!;
+      const next = undrafted(c)[0];
+      c = { ...c, picks: [...c.picks, next.id], players: c.players.map((p) => (p.id === next.id ? { ...p, teamId: teamOf(picker) } : p)) };
+    }
+    expect(undrafted(c)).toHaveLength(0);
+    expect(guard).toBe(26);
+  });
+});
+
+import { answerMatches, mulliganAllowance } from "./game";
+describe("gate", () => {
+  it("matches answers loosely", () => {
+    expect(answerMatches("  Toronto! ", ["toronto", "TO"])).toBe(true);
+    expect(answerMatches("t.o.", ["toronto", "TO"])).toBe(true);
+    expect(answerMatches("vancouver", ["toronto"])).toBe(false);
+    expect(answerMatches("", ["x"])).toBe(false);
+  });
+  it("first-try bonus adds a mulligan", () => {
+    const p = seedConfig().players[1];
+    expect(mulliganAllowance(p)).toBe(1);
+    expect(mulliganAllowance(p, { tries: 1, solved: true, bonus: true })).toBe(2);
+  });
+});

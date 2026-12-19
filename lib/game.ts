@@ -1,0 +1,246 @@
+// Pure game logic: types, scoring, captain draw, team formation.
+
+export type Player = {
+  id: string;
+  name: string;
+  here: boolean;
+  na: boolean;
+  birthday?: boolean;
+  teamId: string | null;
+};
+
+export type Team = { id: string; name: string; captainId: string };
+
+export type Hole = {
+  id: string;
+  name: string;
+  address: string;
+  drink: string;
+  na: string;
+  par: number;
+  time?: string;
+  hazard?: string;
+};
+
+export type Phase = "setup" | "captains" | "draft" | "play";
+
+export type Config = {
+  players: Player[];
+  teams: Team[];
+  holes: Hole[];
+  phase: Phase;
+  teamCount: number;
+  drawId: number; // bumps every captain draw so phones can animate the reveal
+  draftOrder: string[]; // captain ids in snake order, one entry per pick
+  picks: string[]; // player ids picked in the draft, in order (for undo)
+};
+
+export type Cell = {
+  sips: number;
+  pen: Record<string, number>;
+  bon: Record<string, number>;
+  mull: boolean;
+};
+
+export type Cells = Record<string, Cell>; // key = `${playerId}:${holeId}`
+
+/** Result of the "question about Anil" gate, per player. */
+export type Entry = { tries: number; solved: boolean; bonus: boolean };
+export type Entries = Record<string, Entry>;
+
+/** Accept an answer if, ignoring case/punctuation/spaces, it matches any accepted answer. */
+export const normAnswer = (s: string) =>
+  s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+export function answerMatches(guess: string, accepted: string[]): boolean {
+  const g = normAnswer(guess);
+  return !!g && accepted.some((a) => normAnswer(a) === g);
+}
+
+export const PENALTIES = [
+  { id: "spill", label: "Spill", emoji: "💦", v: 1 },
+  { id: "pee", label: "Bathroom", emoji: "🚽", v: 2 },
+  { id: "fall", label: "Fell over", emoji: "🤕", v: 2 },
+  { id: "hazard", label: "Hazard", emoji: "⚠️", v: 1 },
+  { id: "dnf", label: "Didn't finish", emoji: "🐢", v: 3 },
+  { id: "puke", label: "Puke", emoji: "🤮", v: 5 },
+] as const;
+
+export const BONUSES = [
+  { id: "ace", label: "Ace (1 sip)", emoji: "🎯", v: 1 },
+  { id: "bday", label: "Bought Anil a drink", emoji: "🎂", v: 2 },
+  { id: "outfit", label: "Golf outfit (once)", emoji: "🧢", v: 1 },
+] as const;
+
+export const TEAM_NAMES = [
+  "Fore Play",
+  "The Bogeymen",
+  "Sand Trappers",
+  "Par-Tee Animals",
+  "Chip & Sip",
+  "Putt Pirates",
+  "Hole in One Direction",
+  "The Mulligans",
+  "Tee-Totallers",
+  "Divot Divas",
+];
+export const BIRTHDAY_TEAM_NAME = "Birthday Squad 🎂";
+
+export const cellKey = (playerId: string, holeId: string) => `${playerId}:${holeId}`;
+
+export const emptyCell = (): Cell => ({ sips: 0, pen: {}, bon: {}, mull: false });
+
+export function isPlayed(c: Cell | undefined): boolean {
+  return !!c && (c.sips > 0 || c.mull);
+}
+
+const sumBy = (rec: Record<string, number>, list: readonly { id: string; v: number }[]) =>
+  list.reduce((s, x) => s + (rec[x.id] ?? 0) * x.v, 0);
+
+export function holeScore(cell: Cell, hole: Hole): number {
+  if (cell.mull) return hole.par;
+  return cell.sips + sumBy(cell.pen, PENALTIES) - sumBy(cell.bon, BONUSES);
+}
+
+export type PlayerTotal = {
+  player: Player;
+  strokes: number;
+  par: number;
+  toPar: number;
+  thru: number;
+};
+
+export function playerTotals(config: Config, cells: Cells): PlayerTotal[] {
+  return config.players.map((player) => {
+    let strokes = 0;
+    let par = 0;
+    let thru = 0;
+    for (const hole of config.holes) {
+      const c = cells[cellKey(player.id, hole.id)];
+      if (!isPlayed(c)) continue;
+      strokes += holeScore(c!, hole);
+      par += hole.par;
+      thru++;
+    }
+    return { player, strokes, par, toPar: strokes - par, thru };
+  });
+}
+
+export type TeamStanding = {
+  team: Team;
+  members: PlayerTotal[];
+  avgStrokes: number;
+  avgToPar: number;
+  playing: number; // members with at least one hole scored
+};
+
+/** Team score = average over members who have played at least one hole. */
+export function teamStandings(config: Config, cells: Cells): TeamStanding[] {
+  const totals = playerTotals(config, cells);
+  const rows = config.teams.map((team) => {
+    const members = totals.filter((t) => t.player.teamId === team.id);
+    const active = members.filter((m) => m.thru > 0);
+    const n = active.length;
+    const avgStrokes = n ? active.reduce((s, m) => s + m.strokes, 0) / n : 0;
+    const avgToPar = n ? active.reduce((s, m) => s + m.toPar, 0) / n : 0;
+    return { team, members, avgStrokes, avgToPar, playing: n };
+  });
+  return rows.sort((a, b) => {
+    if (!!a.playing !== !!b.playing) return a.playing ? -1 : 1;
+    return a.avgToPar - b.avgToPar;
+  });
+}
+
+export function mulliganAllowance(p: Player, entry?: Entry): number {
+  return (p.birthday ? 2 : 1) + (entry?.bonus ? 1 : 0);
+}
+
+export function mulligansUsed(config: Config, cells: Cells, playerId: string, exceptHoleId?: string) {
+  return config.holes.filter((h) => h.id !== exceptHoleId && cells[cellKey(playerId, h.id)]?.mull).length;
+}
+
+export type Rng = () => number;
+
+export function shuffle<T>(arr: T[], rng: Rng): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Birthday player(s) are always captains; the rest are drawn at random from who's here. */
+export function drawCaptains(players: Player[], n: number, rng: Rng): string[] {
+  const here = players.filter((p) => p.here);
+  const fixed = here.filter((p) => p.birthday).map((p) => p.id);
+  const pool = shuffle(here.filter((p) => !p.birthday), rng).map((p) => p.id);
+  return [...fixed, ...pool].slice(0, Math.max(1, Math.min(n, here.length)));
+}
+
+/** Snake order: A,B,C,C,B,A,A,B,C... truncated to `picks` entries. */
+export function snakeOrder(captainIds: string[], picks: number): string[] {
+  const out: string[] = [];
+  let round = 0;
+  while (out.length < picks && captainIds.length) {
+    const r = round % 2 === 0 ? captainIds : [...captainIds].reverse();
+    for (const id of r) if (out.length < picks) out.push(id);
+    round++;
+  }
+  return out;
+}
+
+/** Players who are here but not yet on a team. */
+export function undrafted(config: Config): Player[] {
+  return config.players.filter((p) => p.here && !p.teamId);
+}
+
+/** Deal undrafted players onto teams, smallest team first, so sizes differ by at most 1. */
+export function randomFill(config: Config, rng: Rng): Config {
+  const players = config.players.map((p) => ({ ...p }));
+  const pool = shuffle(players.filter((p) => p.here && !p.teamId), rng);
+  for (const p of pool) {
+    const sizes = config.teams.map((t) => ({
+      id: t.id,
+      n: players.filter((x) => x.teamId === t.id).length,
+    }));
+    const min = Math.min(...sizes.map((s) => s.n));
+    const options = sizes.filter((s) => s.n === min);
+    p.teamId = options[Math.floor(rng() * options.length)].id;
+  }
+  return { ...config, players };
+}
+
+/** Build teams from the given captain ids (captain joins their own team). */
+export function makeTeams(config: Config, captainIds: string[], rng: Rng): Config {
+  const names = shuffle(TEAM_NAMES, rng);
+  const players = config.players.map((p) => ({ ...p, teamId: null as string | null }));
+  const teams: Team[] = captainIds.map((cid, i) => {
+    const cap = players.find((p) => p.id === cid)!;
+    const id = `t${i + 1}`;
+    cap.teamId = id;
+    return { id, captainId: cid, name: cap.birthday ? BIRTHDAY_TEAM_NAME : names[i % names.length] };
+  });
+  return { ...config, players, teams };
+}
+
+/** Whose pick is it in the draft (or null when done). */
+export function currentPicker(config: Config): string | null {
+  if (config.phase !== "draft") return null;
+  if (undrafted(config).length === 0) return null;
+  return config.draftOrder[config.picks.length] ?? null;
+}
+
+export function slug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function fmtToPar(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  if (r === 0) return "E";
+  return r > 0 ? `+${r}` : `${r}`;
+}

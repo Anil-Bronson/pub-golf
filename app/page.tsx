@@ -1,0 +1,324 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BONUSES, Cell, Config, Hole, PENALTIES, Player, cellKey, emptyCell, fmtToPar, holeScore, isPlayed,
+  mulliganAllowance, mulligansUsed,
+} from "@/lib/game";
+import { useGame } from "@/components/useGame";
+
+type Undo = { key: string; prev: Cell | undefined; label: string };
+
+export default function ScorePage() {
+  const { state, offline, setState, pending } = useGame();
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [holeIdx, setHoleIdx] = useState<number | null>(null);
+  const [undo, setUndo] = useState<Undo[]>([]);
+  const [saving, setSaving] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    setTeamId(localStorage.getItem("pg-team"));
+    setReady(true);
+  }, []);
+
+  const chooseTeam = (id: string | null) => {
+    if (id) localStorage.setItem("pg-team", id);
+    else localStorage.removeItem("pg-team");
+    setTeamId(id);
+    setHoleIdx(null);
+    setUndo([]);
+  };
+
+  const config = state?.config;
+  const cells = state?.cells ?? {};
+  const team = config?.teams.find((t) => t.id === teamId);
+  const members = useMemo(() => {
+    if (!config || !team) return [];
+    return config.players
+      .filter((p) => p.teamId === team.id)
+      .sort((a, b) => (a.id === team.captainId ? -1 : b.id === team.captainId ? 1 : a.name.localeCompare(b.name)));
+  }, [config, team]);
+
+  const holeDone = useCallback(
+    (h: Hole) => members.length > 0 && members.every((m) => isPlayed(cells[cellKey(m.id, h.id)])),
+    [members, cells],
+  );
+
+  // Jump to the first unfinished hole once we know the team.
+  useEffect(() => {
+    if (holeIdx !== null || !config || !members.length) return;
+    const i = config.holes.findIndex((h) => !holeDone(h));
+    setHoleIdx(i === -1 ? config.holes.length - 1 : i);
+  }, [config, members, holeIdx, holeDone]);
+
+  const save = useCallback(
+    (playerId: string, holeId: string, cell: Cell | null) => {
+      const key = cellKey(playerId, holeId);
+      clearTimeout(timers.current[key]);
+      timers.current[key] = setTimeout(async function send() {
+        setSaving((n) => n + 1);
+        try {
+          const r = await fetch("/api/score", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ playerId, holeId, cell }),
+          });
+          if (r.status === 409) {
+            const j = await r.json();
+            setError(j.error);
+            const fixed = cell ? { ...cell, mull: false } : null;
+            pending.current[key] = fixed ?? emptyCell();
+            setState((s) => (s ? { ...s, cells: { ...s.cells, [key]: fixed ?? emptyCell() } } : s));
+            save(playerId, holeId, fixed);
+            return;
+          }
+          if (!r.ok) throw new Error();
+          delete pending.current[key];
+          setError(null);
+        } catch {
+          timers.current[key] = setTimeout(send, 3000); // keep retrying until it lands
+        } finally {
+          setSaving((n) => n - 1);
+        }
+      }, 450);
+    },
+    [pending, setState],
+  );
+
+  const update = (p: Player, h: Hole, fn: (c: Cell) => Cell, label: string) => {
+    const key = cellKey(p.id, h.id);
+    const prev = cells[key];
+    const next = fn(structuredClone(prev ?? emptyCell()));
+    pending.current[key] = next;
+    setState((s) => (s ? { ...s, cells: { ...s.cells, [key]: next } } : s));
+    setUndo((u) => [...u.slice(-30), { key, prev, label: `${p.name.split(" ")[0]}: ${label}` }]);
+    save(p.id, h.id, next);
+  };
+
+  const doUndo = () => {
+    const last = undo[undo.length - 1];
+    if (!last) return;
+    const [playerId, holeId] = last.key.split(":");
+    const restored = last.prev ?? emptyCell();
+    pending.current[last.key] = restored;
+    setState((s) => (s ? { ...s, cells: { ...s.cells, [last.key]: restored } } : s));
+    setUndo((u) => u.slice(0, -1));
+    save(playerId, holeId, last.prev ?? null);
+  };
+
+  if (!ready || !config) return <p className="muted">Loading the course…</p>;
+
+  if (!config.teams.length)
+    return (
+      <>
+        <Header />
+        <div className="card stack">
+          <p style={{ margin: 0 }}>Teams haven&apos;t been picked yet. Captains get drawn at the opener 🎲</p>
+          <Link className="btn big primary" href="/teams">Watch the captain draw</Link>
+          <Link className="btn big" href="/course">See the course</Link>
+        </div>
+      </>
+    );
+
+  if (!team)
+    return (
+      <>
+        <Header />
+        <h2>Captain, which team are you scoring?</h2>
+        {config.teams.map((t) => {
+          const cap = config.players.find((p) => p.id === t.captainId);
+          const n = config.players.filter((p) => p.teamId === t.id).length;
+          return (
+            <button key={t.id} className="btn big" style={{ marginTop: 10, justifyContent: "space-between" }} onClick={() => chooseTeam(t.id)}>
+              <span style={{ textAlign: "left" }}>
+                {t.name}
+                <div className="small muted">Captain {cap?.name} · {n} players</div>
+              </span>
+              <span>›</span>
+            </button>
+          );
+        })}
+        <p className="small muted" style={{ marginTop: 16 }}>Not a captain? Check the 🏆 Leaderboard.</p>
+      </>
+    );
+
+  const hi = Math.min(holeIdx ?? 0, config.holes.length - 1);
+  const hole = config.holes[hi];
+  const capName = config.players.find((p) => p.id === team.captainId)?.name;
+
+  return (
+    <>
+      <div className="spread">
+        <div className="grow">
+          <div className="small muted">Scoring for</div>
+          <div style={{ fontWeight: 800, fontSize: 20 }}>{team.name}</div>
+        </div>
+        <button className="btn ghost small" style={{ minHeight: 40 }} onClick={() => chooseTeam(null)}>Switch</button>
+      </div>
+
+      {offline && <div className="banner err" style={{ marginTop: 10 }}>No signal — scores are kept and will send when you&apos;re back online.</div>}
+      {error && <div className="banner err" style={{ marginTop: 10 }}>{error}</div>}
+
+      <div className="holes" style={{ marginTop: 12 }}>
+        {config.holes.map((h, i) => (
+          <button key={h.id} className={`hchip ${i === hi ? "on" : ""} ${holeDone(h) ? "done" : ""}`} onClick={() => setHoleIdx(i)}>
+            {i + 1}
+          </button>
+        ))}
+      </div>
+
+      <div className="holecard">
+        <div className="spread">
+          <span className="small muted">HOLE {hi + 1} of {config.holes.length}</span>
+          <span className="pill par">PAR {hole.par}</span>
+        </div>
+        <div className="name">{hole.name}</div>
+        <div style={{ marginTop: 4 }}>🍺 {hole.drink} <span className="muted">· NA: {hole.na}</span></div>
+        {hole.hazard && <div className="hazard">⚠️ {hole.hazard}</div>}
+      </div>
+
+      {members.map((p) => (
+        <PlayerRow
+          key={p.id}
+          p={p}
+          hole={hole}
+          cell={cells[cellKey(p.id, hole.id)]}
+          isCaptain={p.id === team.captainId}
+          mullLeft={mulliganAllowance(p, state.entries[p.id]) - mulligansUsed(config, cells, p.id, hole.id)}
+          total={totalFor(config, cells, p.id)}
+          update={(fn, label) => update(p, hole, fn, label)}
+        />
+      ))}
+
+      <div style={{ marginTop: 16 }}>
+        {hi < config.holes.length - 1 ? (
+          <button className="btn big primary" onClick={() => { setHoleIdx(hi + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            Next hole → {config.holes[hi + 1].name.split(" — ")[0]}
+          </button>
+        ) : (
+          <Link className="btn big gold" href="/board">🏆 See the final leaderboard</Link>
+        )}
+      </div>
+      <p className="small muted" style={{ textAlign: "center" }}>Captain: {capName} · scores save automatically</p>
+
+      <div className="savebar">
+        <div>
+          <span>{saving > 0 || Object.keys(pending.current).length ? "Saving…" : "Saved ✓"}</span>
+          <button onClick={doUndo} disabled={!undo.length}>↶ Undo</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function totalFor(config: Config, cells: Record<string, Cell>, playerId: string) {
+  let s = 0, par = 0;
+  for (const h of config.holes) {
+    const c = cells[cellKey(playerId, h.id)];
+    if (isPlayed(c)) { s += holeScore(c!, h); par += h.par; }
+  }
+  return { strokes: s, toPar: s - par };
+}
+
+function Header() {
+  return (
+    <>
+      <h1>⛳ Anil&apos;s Birthday Pub Golf</h1>
+      <p className="sub">Lower Lonsdale · Sunday, Dec 27</p>
+    </>
+  );
+}
+
+function PlayerRow(props: {
+  p: Player;
+  hole: Hole;
+  cell: Cell | undefined;
+  isCaptain: boolean;
+  mullLeft: number;
+  total: { strokes: number; toPar: number };
+  update: (fn: (c: Cell) => Cell, label: string) => void;
+}) {
+  const { p, hole, cell, isCaptain, mullLeft, total, update } = props;
+  const [open, setOpen] = useState(false);
+  const c = cell ?? emptyCell();
+  const played = isPlayed(cell);
+  const score = played ? holeScore(c, hole) : null;
+  const extras = [
+    ...PENALTIES.filter((x) => c.pen[x.id]).map((x) => `${x.emoji}${c.pen[x.id]! > 1 ? "×" + c.pen[x.id] : ""}`),
+    ...BONUSES.filter((x) => c.bon[x.id]).map((x) => `${x.emoji}${c.bon[x.id]! > 1 ? "×" + c.bon[x.id] : ""}`),
+    ...(c.mull ? ["🎂 Mulligan"] : []),
+  ];
+
+  return (
+    <div className={`prow ${played ? "scored" : ""}`}>
+      <div className="spread">
+        <div className="grow">
+          <div className="pname">{p.name.split(" ")[0]} {p.birthday && "🎂"}</div>
+          <div className="row small" style={{ gap: 6, marginTop: 2, flexWrap: "wrap" }}>
+            {isCaptain && <span className="pill cap">CAPTAIN</span>}
+            {p.na && <span className="pill na">NA · {hole.na}</span>}
+            <span className="muted">Total {total.strokes} ({fmtToPar(total.toPar)})</span>
+          </div>
+        </div>
+        <div className="stepper">
+          <button className="step" aria-label="minus sip" onClick={() => c.sips > 0 && update((x) => ({ ...x, sips: x.sips - 1 }), "−1 sip")}>−</button>
+          <div className="count">{c.sips}</div>
+          <button className="step plus" aria-label="plus sip" onClick={() => update((x) => ({ ...x, sips: x.sips + 1 }), "+1 sip")}>+</button>
+        </div>
+      </div>
+
+      <div className="spread">
+        <button className="more" onClick={() => setOpen((o) => !o)}>
+          {open ? "Hide ▴" : "Penalties · bonuses · mulligan ▾"} {!open && extras.join(" ")}
+        </button>
+        {score !== null && (
+          <span className="small" style={{ fontWeight: 800, paddingTop: 8 }}>
+            Hole: {score} <span className={score - hole.par < 0 ? "under" : score - hole.par > 0 ? "over" : ""}>({fmtToPar(score - hole.par)})</span>
+          </span>
+        )}
+      </div>
+
+      {open && (
+        <>
+          <div className="small muted" style={{ marginTop: 8 }}>Penalties — tap again to stack. Mistake? Hit Undo.</div>
+          <div className="chips">
+            {PENALTIES.map((x) => {
+              const n = c.pen[x.id] ?? 0;
+              return (
+                <button key={x.id} className={`chip pen ${n ? "on" : ""}`} onClick={() => update((y) => ({ ...y, pen: { ...y.pen, [x.id]: n + 1 } }), `${x.label} +${x.v}`)}>
+                  {x.emoji} {x.label} +{x.v}{n > 1 ? ` ×${n}` : ""}
+                </button>
+              );
+            })}
+          </div>
+          <div className="small muted" style={{ marginTop: 10 }}>Bonuses</div>
+          <div className="chips">
+            {BONUSES.map((x) => {
+              const n = c.bon[x.id] ?? 0;
+              return (
+                <button key={x.id} className={`chip bon ${n ? "on" : ""}`} onClick={() => update((y) => ({ ...y, bon: { ...y.bon, [x.id]: n ? 0 : 1 } }), `${x.label} −${x.v}`)}>
+                  {x.emoji} {x.label} −{x.v}
+                </button>
+              );
+            })}
+          </div>
+          <div className="chips">
+            <button
+              className={`chip mull ${c.mull ? "on" : ""}`}
+              disabled={!c.mull && mullLeft <= 0}
+              onClick={() => update((y) => ({ ...y, mull: !y.mull }), c.mull ? "mulligan off" : "mulligan")}
+            >
+              🎂 Birthday mulligan — score = par ({c.mull ? "ON" : `${Math.max(0, mullLeft)} left`})
+            </button>
+            {extras.length > 0 && (
+              <button className="chip" onClick={() => update((y) => ({ ...y, pen: {}, bon: {}, mull: false }), "cleared extras")}>✕ Clear extras</button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
