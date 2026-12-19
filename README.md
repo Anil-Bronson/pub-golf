@@ -21,3 +21,10 @@ Next.js app on Vercel + Upstash Redis. Captains score their teams; everyone sees
 - Late arrival: Host → Players → add name, pick their team.
 - Fix a score: Score → Switch → pick their team.
 - Free tier: ~500k Redis commands/month; the state endpoint caches 2s per instance to stay well inside it.
+
+## Host extras
+- **We're at…**: tap a stop to show a "NOW" banner + Maps link on every phone.
+- **Announcement**: one-liner (or quick chips) shown in gold on every phone; tap ✕ to dismiss.
+- **Join QR**: `/qr` full-screen code for the opener.
+- **Hazards**: "Fixed per hole" (written on each hole) or "Draw from deck" (captains draw a random card per hole, no repeats per team).
+- **Awards**: Leaderboard → 🏅 Awards & podium — tap to reveal podium, then each award.
