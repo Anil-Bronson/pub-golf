@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BONUSES, Cell, Config, Hole, PENALTIES, Player, cellKey, emptyCell, fmtToPar, holeScore, isPlayed,
+  BONUSES, Cell, Config, Hole, ONCE_BONUSES, PENALTIES, Player, bonusUsedElsewhere, cellKey, emptyCell, fmtToPar, holeScore, isPlayed,
   mulliganAllowance, mulligansUsed,
 } from "@/lib/game";
 import { useGame } from "@/components/useGame";
@@ -10,7 +10,7 @@ import { useGame } from "@/components/useGame";
 type Undo = { key: string; prev: Cell | undefined; label: string };
 
 export default function ScorePage() {
-  const { state, offline, setState, pending } = useGame();
+  const { state, offline, setState, pending, confirm } = useGame();
   const [teamId, setTeamId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [holeIdx, setHoleIdx] = useState<number | null>(null);
@@ -54,38 +54,73 @@ export default function ScorePage() {
     setHoleIdx(i === -1 ? config.holes.length - 1 : i);
   }, [config, members, holeIdx, holeDone]);
 
-  const save = useCallback(
-    (playerId: string, holeId: string, cell: Cell | null) => {
-      const key = cellKey(playerId, holeId);
-      clearTimeout(timers.current[key]);
-      timers.current[key] = setTimeout(async function send() {
-        setSaving((n) => n + 1);
-        try {
-          const r = await fetch("/api/score", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ playerId, holeId, cell }),
-          });
-          if (r.status === 409) {
-            const j = await r.json();
-            setError(j.error);
-            const fixed = cell ? { ...cell, mull: false } : null;
-            pending.current[key] = fixed ?? emptyCell();
-            setState((s) => (s ? { ...s, cells: { ...s.cells, [key]: fixed ?? emptyCell() } } : s));
-            save(playerId, holeId, fixed);
-            return;
-          }
-          if (!r.ok) throw new Error();
-          delete pending.current[key];
+  const inflight = useRef<Record<string, boolean>>({});
+
+  const showCell = useCallback(
+    (key: string, cell: Cell | null) =>
+      setState((s) => (s ? { ...s, cells: { ...s.cells, [key]: cell ?? emptyCell() } } : s)),
+    [setState],
+  );
+
+  /**
+   * Send the LATEST local value for a cell. One request per cell at a time, so writes land in
+   * order; a newer edit made mid-flight is sent right after. Network/5xx errors retry; 4xx don't.
+   */
+  const flush = useCallback(
+    async function flush(key: string) {
+      if (inflight.current[key] || !(key in pending.current)) return;
+      const value = pending.current[key];
+      const [playerId, holeId] = key.split(":");
+      inflight.current[key] = true;
+      setSaving((n) => n + 1);
+      let retry = false;
+      try {
+        const r = await fetch("/api/score", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ playerId, holeId, cell: value }),
+        });
+        if (r.ok) {
+          if (pending.current[key] === value) delete pending.current[key];
+          confirm(key, value);
           setError(null);
-        } catch {
-          timers.current[key] = setTimeout(send, 3000); // keep retrying until it lands
-        } finally {
-          setSaving((n) => n - 1);
-        }
-      }, 450);
+        } else if (r.status < 500) {
+          const j = await r.json().catch(() => ({}));
+          setError(j.error ?? "Couldn't save that score");
+          if (pending.current[key] === value) {
+            if (r.status === 409 && value && j.field) {
+              // Strip just the rejected extra (mulligan / once-only bonus) and save the rest.
+              const fixed: Cell =
+                j.field === "mull" ? { ...value, mull: false } : { ...value, bon: { ...value.bon, [j.field]: 0 } };
+              pending.current[key] = fixed;
+              showCell(key, fixed);
+            } else {
+              delete pending.current[key]; // permanent rejection (e.g. hole removed): give up
+            }
+          }
+        } else retry = true;
+      } catch {
+        retry = true;
+      } finally {
+        inflight.current[key] = false;
+        setSaving((n) => n - 1);
+      }
+      if (retry) {
+        clearTimeout(timers.current[key]);
+        timers.current[key] = setTimeout(() => flush(key), 3000);
+      } else if (key in pending.current) {
+        flush(key); // a newer edit (or a 409 fix-up) is waiting
+      }
     },
-    [pending, setState],
+    [pending, confirm, showCell],
+  );
+
+  const queue = useCallback(
+    (key: string) => {
+      clearTimeout(timers.current[key]);
+      timers.current[key] = setTimeout(() => flush(key), 450);
+    },
+    [flush],
   );
 
   const update = (p: Player, h: Hole, fn: (c: Cell) => Cell, label: string) => {
@@ -93,20 +128,19 @@ export default function ScorePage() {
     const prev = cells[key];
     const next = fn(structuredClone(prev ?? emptyCell()));
     pending.current[key] = next;
-    setState((s) => (s ? { ...s, cells: { ...s.cells, [key]: next } } : s));
+    showCell(key, next);
     setUndo((u) => [...u.slice(-30), { key, prev, label: `${p.name.split(" ")[0]}: ${label}` }]);
-    save(p.id, h.id, next);
+    queue(key);
   };
 
   const doUndo = () => {
     const last = undo[undo.length - 1];
     if (!last) return;
-    const [playerId, holeId] = last.key.split(":");
-    const restored = last.prev ?? emptyCell();
+    const restored = last.prev ?? null;
     pending.current[last.key] = restored;
-    setState((s) => (s ? { ...s, cells: { ...s.cells, [last.key]: restored } } : s));
+    showCell(last.key, restored);
     setUndo((u) => u.slice(0, -1));
-    save(playerId, holeId, last.prev ?? null);
+    queue(last.key);
   };
 
   if (!ready || !config) return <p className="muted">Loading the course…</p>;
@@ -189,6 +223,7 @@ export default function ScorePage() {
           isCaptain={p.id === team.captainId}
           mullLeft={mulliganAllowance(p, state.entries[p.id]) - mulligansUsed(config, cells, p.id, hole.id)}
           total={totalFor(config, cells, p.id)}
+          usedElsewhere={ONCE_BONUSES.filter((id) => bonusUsedElsewhere(config, cells, p.id, hole.id, id))}
           update={(fn, label) => update(p, hole, fn, label)}
         />
       ))}
@@ -239,9 +274,10 @@ function PlayerRow(props: {
   isCaptain: boolean;
   mullLeft: number;
   total: { strokes: number; toPar: number };
+  usedElsewhere: string[];
   update: (fn: (c: Cell) => Cell, label: string) => void;
 }) {
-  const { p, hole, cell, isCaptain, mullLeft, total, update } = props;
+  const { p, hole, cell, isCaptain, mullLeft, total, usedElsewhere, update } = props;
   const [open, setOpen] = useState(false);
   const c = cell ?? emptyCell();
   const played = isPlayed(cell);
@@ -299,7 +335,7 @@ function PlayerRow(props: {
             {BONUSES.map((x) => {
               const n = c.bon[x.id] ?? 0;
               return (
-                <button key={x.id} className={`chip bon ${n ? "on" : ""}`} onClick={() => update((y) => ({ ...y, bon: { ...y.bon, [x.id]: n ? 0 : 1 } }), `${x.label} −${x.v}`)}>
+                <button key={x.id} className={`chip bon ${n ? "on" : ""}`} disabled={!n && usedElsewhere.includes(x.id)} onClick={() => update((y) => ({ ...y, bon: { ...y.bon, [x.id]: n ? 0 : 1 } }), `${x.label} −${x.v}`)}>
                   {x.emoji} {x.label} −{x.v}
                 </button>
               );

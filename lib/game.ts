@@ -71,6 +71,13 @@ export const BONUSES = [
   { id: "outfit", label: "Golf outfit (once)", emoji: "🧢", v: 1 },
 ] as const;
 
+/** Bonuses a player can claim only once in the whole game. */
+export const ONCE_BONUSES: string[] = ["outfit"];
+
+export function bonusUsedElsewhere(config: Config, cells: Cells, playerId: string, holeId: string, bonusId: string) {
+  return config.holes.some((h) => h.id !== holeId && (cells[cellKey(playerId, h.id)]?.bon[bonusId] ?? 0) > 0);
+}
+
 export const TEAM_NAMES = [
   "Fore Play",
   "The Bogeymen",

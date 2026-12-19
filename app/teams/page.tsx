@@ -44,7 +44,10 @@ export default function Teams() {
       }
       setRevealing({ shown, spin: names[Math.floor(Math.random() * names.length)] });
     }, 90);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      setRevealing(null); // never leave the slot card stuck if the draw changes mid-reveal
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.drawId, config?.teams.length]);
 

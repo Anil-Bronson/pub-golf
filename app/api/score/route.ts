@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { BONUSES, Cell, PENALTIES, cellKey, mulliganAllowance, mulligansUsed } from "@/lib/game";
+import { BONUSES, Cell, PENALTIES, ONCE_BONUSES, bonusUsedElsewhere, cellKey, mulliganAllowance, mulligansUsed } from "@/lib/game";
 import { getCells, getConfig, getEntries, setCell } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -36,11 +36,19 @@ export async function POST(req: Request) {
     bon: cleanCounts(body.cell?.bon, BONUSES),
     mull: !!body.cell?.mull,
   };
+  const needsCells = cell.mull || ONCE_BONUSES.some((id) => cell.bon[id]);
+  const cells = needsCells ? await getCells() : {};
   if (cell.mull) {
-    const used = mulligansUsed(config, await getCells(), playerId, holeId);
+    const used = mulligansUsed(config, cells, playerId, holeId);
     const entry = (await getEntries())[playerId];
     if (used >= mulliganAllowance(player, entry))
-      return NextResponse.json({ error: "No mulligans left" }, { status: 409 });
+      return NextResponse.json({ error: "No mulligans left", field: "mull" }, { status: 409 });
+  }
+  for (const id of ONCE_BONUSES) {
+    if (cell.bon[id] && bonusUsedElsewhere(config, cells, playerId, holeId, id)) {
+      const label = BONUSES.find((b) => b.id === id)?.label ?? id;
+      return NextResponse.json({ error: `${player.name.split(" ")[0]} already used "${label}"`, field: id }, { status: 409 });
+    }
   }
   await setCell(key, cell);
   return NextResponse.json({ ok: true, cell });

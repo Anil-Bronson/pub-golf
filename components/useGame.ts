@@ -6,24 +6,48 @@ export type Question = { text: string; hint: string; enabled: boolean };
 type State = { config: Config; cells: Cells; entries: Entries; question: Question };
 
 const POLL_MS = 4000;
+// The server caches state for up to 2s per instance, so a poll can return data from
+// before our own write. Keep confirmed local writes on top for a while after they land.
+const RECENT_MS = 6000;
 
-/** Polls the shared game state. Local unsaved edits (pending) always win over polled data. */
+/** Local edits: a Cell, or null for "deleted". */
+export type PendingCells = Record<string, Cell | null>;
+type Recent = Record<string, { cell: Cell | null; until: number }>;
+
+const EMPTY: Cell = { sips: 0, pen: {}, bon: {}, mull: false };
+
+/** Polls the shared game state. Local edits (pending, then recently saved) win over polled data. */
 export function useGame() {
   const [state, setState] = useState<State | null>(null);
   const [offline, setOffline] = useState(false);
-  const pending = useRef<Cells>({});
+  const pending = useRef<PendingCells>({});
+  const recent = useRef<Recent>({});
+  const configHold = useRef<{ config: Config; until: number } | null>(null);
+
+  const overlay = useCallback((cells: Cells): Cells => {
+    const now = Date.now();
+    const out = { ...cells };
+    for (const [k, r] of Object.entries(recent.current)) {
+      if (r.until < now) delete recent.current[k];
+      else out[k] = r.cell ?? EMPTY;
+    }
+    for (const [k, c] of Object.entries(pending.current)) out[k] = c ?? EMPTY;
+    return out;
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
       const r = await fetch("/api/state", { cache: "no-store" });
       if (!r.ok) throw new Error();
       const s = (await r.json()) as State;
-      setState({ ...s, cells: { ...s.cells, ...pending.current } });
+      const hold = configHold.current;
+      const config = hold && hold.until > Date.now() ? hold.config : s.config;
+      setState({ ...s, config, cells: overlay(s.cells) });
       setOffline(false);
     } catch {
       setOffline(true);
     }
-  }, []);
+  }, [overlay]);
 
   useEffect(() => {
     refresh();
@@ -38,9 +62,18 @@ export function useGame() {
     };
   }, [refresh]);
 
-  const setConfig = useCallback((config: Config) => setState((s) => (s ? { ...s, config } : s)), []);
+  /** Apply a config the server just returned, and keep it over (possibly stale) polls briefly. */
+  const setConfig = useCallback((config: Config) => {
+    configHold.current = { config, until: Date.now() + RECENT_MS };
+    setState((s) => (s ? { ...s, config } : s));
+  }, []);
 
-  return { state, offline, refresh, setState, setConfig, pending };
+  /** Mark a write as confirmed by the server so stale polls don't revert it. */
+  const confirm = useCallback((key: string, cell: Cell | null) => {
+    recent.current[key] = { cell, until: Date.now() + RECENT_MS };
+  }, []);
+
+  return { state, offline, refresh, setState, setConfig, pending, confirm };
 }
 
 export function getHostPin(): string | null {

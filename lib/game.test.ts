@@ -88,3 +88,14 @@ describe("gate", () => {
     expect(mulliganAllowance(p, { tries: 1, solved: true, bonus: true })).toBe(2);
   });
 });
+
+import { bonusUsedElsewhere } from "./game";
+describe("once-only bonus", () => {
+  it("detects the outfit bonus on another hole only", () => {
+    const c = seedConfig();
+    const cells: Cells = { [cellKey("nora", "h2")]: { ...emptyCell(), sips: 3, bon: { outfit: 1 } } };
+    expect(bonusUsedElsewhere(c, cells, "nora", "h3", "outfit")).toBe(true);
+    expect(bonusUsedElsewhere(c, cells, "nora", "h2", "outfit")).toBe(false);
+    expect(bonusUsedElsewhere(c, cells, "kate", "h3", "outfit")).toBe(false);
+  });
+});

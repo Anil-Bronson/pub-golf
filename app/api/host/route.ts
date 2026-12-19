@@ -76,6 +76,7 @@ function apply(c: Config, b: Body): Config | string {
       return { ...c, phase: "play" };
     case "assign": {
       const teamId = (b.teamId as string) || null;
+      if (teamId && !c.teams.some((t) => t.id === teamId)) return "That team doesn't exist";
       if (c.teams.some((t) => t.captainId === pid)) return "Captains stay on their team";
       return setPlayer((p) => ({ ...p, teamId }));
     }

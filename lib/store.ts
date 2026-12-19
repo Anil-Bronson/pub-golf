@@ -4,16 +4,25 @@ import type { Cell, Cells, Config, Entries, Entry } from "./game";
 import { seedConfig } from "./seed";
 
 // Vercel's Upstash integration sets KV_REST_API_*; a direct Upstash setup sets UPSTASH_REDIS_REST_*.
-// The Storage "connect" dialog can add a custom prefix (e.g. PUBGOLF_KV_REST_API_URL), so match by suffix.
-const findEnv = (suffixes: string[]) => {
-  for (const suf of suffixes) {
-    const key = Object.keys(process.env).find((k) => k === suf || k.endsWith(`_${suf}`));
-    if (key && process.env[key]) return process.env[key];
+// The Storage "connect" dialog can add a custom prefix (e.g. PUBGOLF_KV_REST_API_URL).
+// Find the URL first, then take the token with the SAME prefix so they belong to one database.
+function findRedisEnv(): { url?: string; token?: string } {
+  const pairs = [
+    ["KV_REST_API_URL", "KV_REST_API_TOKEN"],
+    ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+  ];
+  for (const [urlSuffix, tokenSuffix] of pairs) {
+    for (const key of Object.keys(process.env).sort()) {
+      if (key !== urlSuffix && !key.endsWith(`_${urlSuffix}`)) continue;
+      const prefix = key.slice(0, key.length - urlSuffix.length);
+      const url = process.env[key];
+      const token = process.env[`${prefix}${tokenSuffix}`];
+      if (url && token) return { url, token };
+    }
   }
-  return undefined;
-};
-const url = findEnv(["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]);
-const token = findEnv(["KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN"]);
+  return {};
+}
+const { url, token } = findRedisEnv();
 const redis = url && token ? new Redis({ url, token }) : null;
 
 const CONFIG_KEY = "pg:config";
