@@ -91,6 +91,17 @@ export const TEAM_NAMES = [
   "Divot Divas",
 ];
 export const BIRTHDAY_TEAM_NAME = "Birthday Squad 🎂";
+export const TEAM_NAME_MAX = 30;
+
+/** Validate a team name; returns the cleaned name or an error message. */
+export function checkTeamName(config: Config, teamId: string, raw: string): { name: string } | { error: string } {
+  const name = raw.replace(/\s+/g, " ").trim().slice(0, TEAM_NAME_MAX);
+  if (!name) return { error: "Give your team a name" };
+  if (!config.teams.some((t) => t.id === teamId)) return { error: "That team doesn't exist" };
+  if (config.teams.some((t) => t.id !== teamId && t.name.toLowerCase() === name.toLowerCase()))
+    return { error: "Another team already has that name" };
+  return { name };
+}
 
 export const cellKey = (playerId: string, holeId: string) => `${playerId}:${holeId}`;
 

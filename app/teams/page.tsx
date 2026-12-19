@@ -2,18 +2,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Config, currentPicker, undrafted } from "@/lib/game";
 import { getHostPin, hostCall, useGame } from "@/components/useGame";
+import TeamNameSheet from "@/components/TeamNameSheet";
 
 const first = (n?: string) => n?.split(" ")[0] ?? "";
 
 export default function Teams() {
   const { state, setConfig } = useGame();
   const [isHost, setIsHost] = useState(false);
+  const [me, setMe] = useState<string | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [revealing, setRevealing] = useState<{ shown: number; spin: string } | null>(null);
   const lastDraw = useRef<number | null>(null);
 
-  useEffect(() => setIsHost(!!getHostPin()), []);
+  useEffect(() => {
+    setIsHost(!!getHostPin());
+    setMe(localStorage.getItem("pg-me"));
+  }, []);
 
   const config = state?.config;
 
@@ -105,7 +111,7 @@ export default function Teams() {
             </div>
           )}
           {config.phase === "captains" && !revealing && (
-            <div className="banner">Captains are in! {isHost ? "Pick teams below:" : "Waiting for Anil to start the pick…"}</div>
+            <div className="banner">Captains are in! Tap ✏️ on your card to name your team. {isHost ? "Then pick teams below:" : "Waiting for Anil to start the pick…"}</div>
           )}
 
           <div className="capgrid">
@@ -118,6 +124,9 @@ export default function Teams() {
                   <div className="tname">{t.name}</div>
                   <div className="cname">{hidden ? "???" : `👑 ${first(cap?.name)}`}</div>
                   {!hidden && members.map((m) => <div key={m.id} className="member">{m.name}{m.na ? " 🧃" : ""}</div>)}
+                  {!hidden && (t.captainId === me || isHost) && (
+                    <button className="rename" onClick={() => setNaming(t.id)}>✏️ {t.captainId === me ? "Name your team" : "Rename"}</button>
+                  )}
                 </div>
               );
             })}
@@ -151,6 +160,8 @@ export default function Teams() {
               )}
             </>
           )}
+
+          {naming && <TeamNameSheet config={config} teamId={naming} onClose={() => setNaming(null)} onSaved={setConfig} />}
 
           {config.phase === "play" && !revealing && (
             <div className="card" style={{ marginTop: 14, textAlign: "center" }}>

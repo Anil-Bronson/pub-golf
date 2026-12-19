@@ -99,3 +99,18 @@ describe("once-only bonus", () => {
     expect(bonusUsedElsewhere(c, cells, "kate", "h3", "outfit")).toBe(false);
   });
 });
+
+import { checkTeamName } from "./game";
+describe("team names", () => {
+  const c = makeTeams(seedConfig(), ["anil-bronson", "nora"], () => 0);
+  it("trims, collapses spaces and caps length", () => {
+    expect(checkTeamName(c, "t2", "  Big   Sippers  ")).toEqual({ name: "Big Sippers" });
+    expect((checkTeamName(c, "t2", "x".repeat(50)) as { name: string }).name).toHaveLength(30);
+  });
+  it("rejects empty, unknown team, and another team's name", () => {
+    expect(checkTeamName(c, "t2", "   ")).toHaveProperty("error");
+    expect(checkTeamName(c, "t9", "Hi")).toHaveProperty("error");
+    expect(checkTeamName(c, "t2", c.teams[0].name.toUpperCase())).toHaveProperty("error");
+    expect(checkTeamName(c, "t1", c.teams[0].name)).toEqual({ name: c.teams[0].name });
+  });
+});

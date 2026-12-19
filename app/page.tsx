@@ -6,11 +6,13 @@ import {
   mulliganAllowance, mulligansUsed,
 } from "@/lib/game";
 import { useGame } from "@/components/useGame";
+import TeamNameSheet from "@/components/TeamNameSheet";
 
 type Undo = { key: string; prev: Cell | undefined; label: string };
 
 export default function ScorePage() {
-  const { state, offline, setState, pending, confirm } = useGame();
+  const { state, offline, setState, setConfig, pending, confirm } = useGame();
+  const [naming, setNaming] = useState(false);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [holeIdx, setHoleIdx] = useState<number | null>(null);
@@ -189,6 +191,7 @@ export default function ScorePage() {
         <div className="grow">
           <div className="small muted">Scoring for</div>
           <div style={{ fontWeight: 800, fontSize: 20 }}>{team.name}</div>
+          <button className="rename" onClick={() => setNaming(true)}>✏️ Rename team</button>
         </div>
         <button className="btn ghost small" style={{ minHeight: 40 }} onClick={() => chooseTeam(null)}>Switch</button>
       </div>
@@ -238,6 +241,8 @@ export default function ScorePage() {
         )}
       </div>
       <p className="small muted" style={{ textAlign: "center" }}>Captain: {capName} · scores save automatically</p>
+
+      {naming && <TeamNameSheet config={config} teamId={team.id} onClose={() => setNaming(false)} onSaved={setConfig} />}
 
       <div className="savebar">
         <div>

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import {
-  Config, Hole, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
+  Config, Hole, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
 } from "@/lib/game";
-import { clearCells, clearEntries, getConfig, getGate, saveConfig, saveGate } from "@/lib/store";
+import { clearCells, clearEntries, clearTeamNames, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -162,8 +162,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
   const config = await getConfig();
+  if (body.action === "renameTeam") {
+    const r = checkTeamName(config, String(body.teamId), String(body.name ?? ""));
+    if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
+    await setTeamName(String(body.teamId), r.name);
+    return NextResponse.json({ ok: true, config: await getConfig() });
+  }
   const next = apply(config, body);
   if (typeof next === "string") return NextResponse.json({ error: next }, { status: 400 });
   if (next !== config) await saveConfig(next);
+  // New or cleared teams start with fresh names.
+  if (body.action === "drawCaptains" || body.action === "resetTeams") await clearTeamNames();
   return NextResponse.json({ ok: true, config: next });
 }
