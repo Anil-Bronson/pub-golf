@@ -136,7 +136,7 @@ describe("drunk typos", () => {
   });
 });
 
-import { gateEnabled, isMultipleChoice } from "./store";
+import { gateEnabled, isMultipleChoice } from "./game";
 describe("multiple choice gate", () => {
   const g = { question: "q", answers: [], hint: "", choices: ["a", "b", "c", "All of the above"], correct: 3 };
   it("is enabled with 2+ options and a valid right answer", () => {

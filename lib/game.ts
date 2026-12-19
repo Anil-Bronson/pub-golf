@@ -307,3 +307,10 @@ export function fmtToPar(n: number): string {
   if (r === 0) return "E";
   return r > 0 ? `+${r}` : `${r}`;
 }
+
+/** Entry question: typed answers (`answers`) or multiple choice (`choices` + index of the right one in `correct`). */
+export type Gate = { question: string; answers: string[]; hint: string; choices?: string[]; correct?: number };
+
+export const isMultipleChoice = (g: Gate) =>
+  !!g.choices && g.choices.length >= 2 && typeof g.correct === "number" && g.correct >= 0 && g.correct < g.choices.length;
+export const gateEnabled = (g: Gate) => !!g.question && (isMultipleChoice(g) || g.answers.length > 0);
