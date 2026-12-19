@@ -4,8 +4,16 @@ import type { Cell, Cells, Config, Entries, Entry } from "./game";
 import { seedConfig } from "./seed";
 
 // Vercel's Upstash integration sets KV_REST_API_*; a direct Upstash setup sets UPSTASH_REDIS_REST_*.
-const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+// The Storage "connect" dialog can add a custom prefix (e.g. PUBGOLF_KV_REST_API_URL), so match by suffix.
+const findEnv = (suffixes: string[]) => {
+  for (const suf of suffixes) {
+    const key = Object.keys(process.env).find((k) => k === suf || k.endsWith(`_${suf}`));
+    if (key && process.env[key]) return process.env[key];
+  }
+  return undefined;
+};
+const url = findEnv(["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]);
+const token = findEnv(["KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN"]);
 const redis = url && token ? new Redis({ url, token }) : null;
 
 const CONFIG_KEY = "pg:config";
@@ -25,9 +33,8 @@ export const usingRedis = !!redis;
 /** Which storage env vars exist (names only, never values) — for diagnosing deploys. */
 export const storageInfo = {
   mode: redis ? "redis" : "memory",
-  env: ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "REDIS_URL", "KV_URL"].filter(
-    (k) => !!process.env[k],
-  ),
+  env: Object.keys(process.env).filter((k) => /KV|REDIS|UPSTASH/i.test(k)),
+  vercelEnv: process.env.VERCEL_ENV ?? "local",
 };
 
 export async function getConfig(): Promise<Config> {
