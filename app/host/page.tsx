@@ -49,13 +49,16 @@ function HostPanel() {
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [newName, setNewName] = useState("");
   const [newTeam, setNewTeam] = useState("");
-  const [gate, setGate] = useState<{ question: string; answers: string; hint: string } | null>(null);
+  type GateForm = { question: string; answers: string; hint: string; mc: boolean; choices: string[]; correct: number };
+  const [gate, setGate] = useState<GateForm | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
     hostCall("getGate").then((r) => {
-      const g = (r as unknown as { gate: { question: string; answers: string[]; hint: string } }).gate;
-      setGate({ question: g.question, answers: g.answers.join(", "), hint: g.hint });
+      const g = (r as unknown as { gate: { question: string; answers: string[]; hint: string; choices?: string[]; correct?: number } }).gate;
+      const choices = g.choices?.length ? [...g.choices] : ["", "", "", ""];
+      while (choices.length < 4) choices.push("");
+      setGate({ question: g.question, answers: g.answers.join(", "), hint: g.hint, mc: !!g.choices?.length || !g.answers.length, choices, correct: g.correct ?? 0 });
     });
   }, []);
 
@@ -158,11 +161,53 @@ function HostPanel() {
       <h2>🎂 Entry question about you</h2>
       <div className="card">
         {gate ? (
-          <form onSubmit={(e) => { e.preventDefault(); act("setGate", gate, "Question saved"); }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const body = gate.mc
+                ? { question: gate.question, hint: gate.hint, answers: "", choices: gate.choices, correct: gate.correct }
+                : { question: gate.question, hint: gate.hint, answers: gate.answers };
+              act("setGate", body, "Question saved");
+            }}
+          >
             <label className="f">Question</label>
             <input className="text" value={gate.question} onChange={(e) => setGate({ ...gate, question: e.target.value })} placeholder="e.g. What was Anil's first car?" />
-            <label className="f">Accepted answers (comma-separated, case/punctuation ignored)</label>
-            <input className="text" value={gate.answers} onChange={(e) => setGate({ ...gate, answers: e.target.value })} placeholder="e.g. civic, honda civic" />
+            <div className="seg" style={{ marginTop: 10 }}>
+              <button type="button" className={gate.mc ? "on" : ""} onClick={() => setGate({ ...gate, mc: true })}>Multiple choice</button>
+              <button type="button" className={!gate.mc ? "on" : ""} onClick={() => setGate({ ...gate, mc: false })}>Type the answer</button>
+            </div>
+            {gate.mc ? (
+              <>
+                <label className="f">Options (tap the circle on the right one)</label>
+                {gate.choices.map((c, i) => (
+                  <div key={i} className="row" style={{ marginTop: 6, gap: 6 }}>
+                    <button
+                      type="button"
+                      aria-label={`Mark option ${String.fromCharCode(65 + i)} as right`}
+                      className={`toggle ${gate.correct === i ? "on" : ""}`}
+                      style={{ minWidth: 44 }}
+                      onClick={() => setGate({ ...gate, correct: i })}
+                    >
+                      {gate.correct === i ? "✓" : String.fromCharCode(65 + i)}
+                    </button>
+                    <input
+                      className="text grow"
+                      value={c}
+                      placeholder={`Option ${String.fromCharCode(65 + i)}`}
+                      onChange={(e) => setGate({ ...gate, choices: gate.choices.map((x, j) => (j === i ? e.target.value : x)) })}
+                    />
+                  </div>
+                ))}
+                {gate.choices.length < 6 && (
+                  <button type="button" className="btn ghost small" style={{ marginTop: 6 }} onClick={() => setGate({ ...gate, choices: [...gate.choices, ""] })}>+ Add option</button>
+                )}
+              </>
+            ) : (
+              <>
+                <label className="f">Accepted answers (comma-separated, case/punctuation ignored)</label>
+                <input className="text" value={gate.answers} onChange={(e) => setGate({ ...gate, answers: e.target.value })} placeholder="e.g. civic, honda civic" />
+              </>
+            )}
             <label className="f">Hint (shown after 2 wrong tries)</label>
             <input className="text" value={gate.hint} onChange={(e) => setGate({ ...gate, hint: e.target.value })} />
             <button className="btn primary" style={{ marginTop: 10, width: "100%" }} disabled={busy}>Save question</button>

@@ -134,3 +134,9 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .bmsg { background: var(--gold); color: #3b2500; font-weight: 750; margin-bottom: 6px; cursor: pointer; }
 .bnow { background: #133a25; border: 1px solid #2f6b47; color: var(--text); }
 .toast { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 60; max-width: 496px; margin: 0 auto; background: var(--green); color: #052e16; font-weight: 800; font-size: 17px; text-align: center; padding: 14px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+
+/* Multiple-choice entry question */
+.btn.choice { justify-content: flex-start; gap: 12px; text-align: left; font-weight: 700; min-height: 60px; }
+.btn.choice .letter { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #0b1f14; font-weight: 900; }
+.btn.choice.out { opacity: 0.45; text-decoration: line-through; }
+.btn.choice.out .letter { background: var(--line); color: inherit; }

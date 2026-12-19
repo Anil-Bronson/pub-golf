@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getBroadcast, getCells, getConfig, getEntries, getGate, getHazardDraws, storageInfo } from "@/lib/store";
+import { getBroadcast, getCells, getConfig, getEntries, getGate, getHazardDraws, storageInfo, gateEnabled, isMultipleChoice } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,8 @@ export async function GET() {
     getConfig(), getCells(), getEntries(), getGate(), getBroadcast(), getHazardDraws(),
   ]);
   // Only the question and hint go out; accepted answers stay on the server.
-  const question = { text: gate.question, hint: gate.hint, enabled: !!gate.question && gate.answers.length > 0 };
+  // (For multiple choice the options go out, but not which one is right.)
+  const question = { text: gate.question, hint: gate.hint, enabled: gateEnabled(gate), choices: isMultipleChoice(gate) ? gate.choices! : [] };
   const body = { config, cells, entries, question, broadcast, hazards, storage: storageInfo };
   cached = { at: Date.now(), body };
   return NextResponse.json(body, { headers: { "cache-control": "no-store" } });

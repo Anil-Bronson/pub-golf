@@ -178,10 +178,18 @@ export async function POST(req: Request) {
   if (body.action === "getGate") return NextResponse.json({ ok: true, gate: await getGate() });
   if (body.action === "setGate") {
     const answers = String(body.answers ?? "").split(",").map((a) => a.trim()).filter(Boolean).slice(0, 20);
+    // Multiple choice: drop blank options and keep the right one pointing at the same text.
+    const raw = Array.isArray(body.choices) ? body.choices.slice(0, 6).map((x) => String(x ?? "").trim().slice(0, 100)) : [];
+    const rightText = raw[Number(body.correct)];
+    const choices = raw.filter(Boolean);
+    const correct = rightText ? choices.indexOf(rightText) : -1;
+    if (choices.length && (choices.length < 2 || correct < 0))
+      return NextResponse.json({ error: "Multiple choice needs 2+ options and one marked right" }, { status: 400 });
     await saveGate({
       question: String(body.question ?? "").trim().slice(0, 200),
       answers,
       hint: String(body.hint ?? "").trim().slice(0, 200),
+      ...(choices.length ? { choices, correct } : {}),
     });
     return NextResponse.json({ ok: true });
   }

@@ -37,7 +37,12 @@ const ENTRIES_KEY = "pg:entries";
 const GATE_KEY = "pg:gate";
 
 /** The secret question. Answers never leave the server. */
-export type Gate = { question: string; answers: string[]; hint: string };
+/** Typed answers (`answers`) or multiple choice (`choices` + index of the right one in `correct`). */
+export type Gate = { question: string; answers: string[]; hint: string; choices?: string[]; correct?: number };
+
+export const isMultipleChoice = (g: Gate) =>
+  !!g.choices && g.choices.length >= 2 && typeof g.correct === "number" && g.correct >= 0 && g.correct < g.choices.length;
+export const gateEnabled = (g: Gate) => !!g.question && (isMultipleChoice(g) || g.answers.length > 0);
 const DEFAULT_GATE: Gate = { question: "", answers: [], hint: "" };
 
 // In-memory fallback for local development.

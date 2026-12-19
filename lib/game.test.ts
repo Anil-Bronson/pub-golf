@@ -135,3 +135,15 @@ describe("drunk typos", () => {
     expect(searchPlayers(ps, "zzzzzz").list).toEqual([]);
   });
 });
+
+import { gateEnabled, isMultipleChoice } from "./store";
+describe("multiple choice gate", () => {
+  const g = { question: "q", answers: [], hint: "", choices: ["a", "b", "c", "All of the above"], correct: 3 };
+  it("is enabled with 2+ options and a valid right answer", () => {
+    expect(isMultipleChoice(g)).toBe(true);
+    expect(gateEnabled(g)).toBe(true);
+    expect(gateEnabled({ ...g, correct: 9 })).toBe(false);
+    expect(gateEnabled({ ...g, choices: ["a"], correct: 0 })).toBe(false);
+    expect(gateEnabled({ question: "", answers: [], hint: "" })).toBe(false);
+  });
+});

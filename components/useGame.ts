@@ -2,7 +2,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Broadcast, Cell, Cells, Config, Entries, HazardDraws } from "@/lib/game";
 
-export type Question = { text: string; hint: string; enabled: boolean };
+export type Question = { text: string; hint: string; enabled: boolean; choices: string[] };
 export type State = {
   config: Config;
   cells: Cells;

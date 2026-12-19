@@ -56,6 +56,7 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
   const [msg, setMsg] = useState<{ text: string; good?: boolean; hint?: string } | null>(null);
   const [bonus, setBonus] = useState(false);
   const [filter, setFilter] = useState("");
+  const [wrong, setWrong] = useState<number[]>([]);
 
   if (!state) return <main className="wrap"><p className="muted">Loading…</p></main>;
 
@@ -67,14 +68,14 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
     setMe(pick!);
   };
 
-  const submit = async () => {
+  const submit = async (choice?: number) => {
     if (!pick || busy) return;
     setBusy(true);
     try {
       const r = await fetch("/api/gate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerId: pick, answer }),
+        body: JSON.stringify(choice === undefined ? { playerId: pick, answer } : { playerId: pick, choice }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
@@ -84,6 +85,7 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
       } else {
         setMsg({ text: roast(j.entry.tries, chosen?.name.split(" ")[0] ?? "friend"), hint: j.hint });
         setAnswer("");
+        if (choice !== undefined) setWrong((w) => [...w, choice]);
       }
     } catch (e) {
       setMsg({ text: (e as Error).message || "No signal — try again" });
@@ -134,12 +136,32 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
           <div className="card pop" style={{ marginTop: 8 }}>
             <div className="small muted">Hey {chosen.name.split(" ")[0]} 👋 To get in, answer this about the birthday boy:</div>
             <div style={{ fontSize: 22, fontWeight: 800, margin: "10px 0 14px" }}>{state.question.text}</div>
-            <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-              <input className="text" autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" autoCapitalize="off" autoCorrect="off" />
-              <button className="btn big primary" style={{ marginTop: 10 }} disabled={busy || !answer.trim()}>
-                {busy ? "Checking…" : "Tee off ⛳"}
-              </button>
-            </form>
+            {state.question.choices.length ? (
+              <div className="stack">
+                {state.question.choices.map((c, i) => {
+                  const out = wrong.includes(i);
+                  return (
+                    <button
+                      key={i}
+                      className={`btn big choice ${out ? "out" : ""}`}
+                      disabled={busy || out}
+                      onClick={() => submit(i)}
+                    >
+                      <span className="letter">{String.fromCharCode(65 + i)}</span>
+                      <span className="grow" style={{ textAlign: "left" }}>{c}</span>
+                      {out && <span>❌</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+                <input className="text" autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" autoCapitalize="off" autoCorrect="off" />
+                <button className="btn big primary" style={{ marginTop: 10 }} disabled={busy || !answer.trim()}>
+                  {busy ? "Checking…" : "Tee off ⛳"}
+                </button>
+              </form>
+            )}
             <p className="small muted" style={{ marginBottom: 0 }}>Get it right on the first try → <b>bonus mulligan</b> 🎂</p>
           </div>
           {msg && (
@@ -148,7 +170,7 @@ function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
               {msg.hint && <div style={{ marginTop: 4, fontWeight: 500 }}>💡 Hint: {msg.hint}</div>}
             </div>
           )}
-          <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => { setStep("name"); setPick(null); }}>← That&apos;s not me</button>
+          <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => { setStep("name"); setPick(null); setWrong([]); setMsg(null); }}>← That&apos;s not me</button>
         </>
       )}
 
