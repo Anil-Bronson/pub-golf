@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Hole } from "@/lib/game";
 import { getHostPin, hostCall, useGame } from "@/components/useGame";
+import GuessBoard from "@/components/GuessBoard";
 
 export default function Host() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -217,6 +218,14 @@ function HostPanel() {
           {solvedCount} in · {bonusCount} got it first try (+1 mulligan). If no question is set, people walk straight in.
         </p>
       </div>
+
+      {/* ---------- What everyone picked ---------- */}
+      {state.question.enabled && (
+        <>
+          <h2>🗳️ Who picked what</h2>
+          <GuessBoard config={config} question={state.question.text} choices={state.question.choices} />
+        </>
+      )}
 
       {/* ---------- Players ---------- */}
       <h2>👥 Players</h2>

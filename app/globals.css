@@ -140,3 +140,8 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .btn.choice .letter { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #0b1f14; font-weight: 900; }
 .btn.choice.out { opacity: 0.45; text-decoration: line-through; }
 .btn.choice.out .letter { background: var(--line); color: inherit; }
+
+/* Host: entry-question tally bars */
+.tally { height: 8px; border-radius: 4px; background: var(--card2); margin-top: 4px; overflow: hidden; }
+.tally > div { height: 100%; background: var(--dim); border-radius: 4px; transition: width 0.4s; }
+.tally > div.ok { background: var(--green); }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { answerMatches } from "@/lib/game";
-import { gateEnabled, getConfig, getEntries, getGate, isMultipleChoice, setEntry } from "@/lib/store";
+import { addGuess, gateEnabled, getConfig, getEntries, getGate, isMultipleChoice, setEntry } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,12 @@ export async function POST(req: Request) {
     ? Number.isInteger(body.choice) && body.choice === gate.correct
     : answerMatches(String(body.answer ?? "").slice(0, 200), gate.answers);
   const entry = { tries: prev.tries + 1, solved: correct, bonus: correct && prev.tries === 0 };
-  await setEntry(body.playerId, entry);
+  const said = isMultipleChoice(gate)
+    ? (Number.isInteger(body.choice) && gate.choices![body.choice as number]) || "(invalid pick)"
+    : String(body.answer ?? "").trim().slice(0, 100);
+  await Promise.all([
+    setEntry(body.playerId, entry),
+    addGuess({ p: body.playerId, a: said, ok: correct, t: Date.now(), q: gate.question }),
+  ]);
   return NextResponse.json({ ok: true, correct, entry, hint: !correct && entry.tries >= 2 ? gate.hint : undefined });
 }

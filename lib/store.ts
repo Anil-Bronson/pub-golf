@@ -35,6 +35,11 @@ const HAZARDS_KEY = "pg:hazards";
 const CELLS_KEY = "pg:cells";
 const ENTRIES_KEY = "pg:entries";
 const GATE_KEY = "pg:gate";
+// Every entry-question guess, host-only (never in /api/state, or a solver's pick would reveal the answer).
+const GUESSES_KEY = "pg:guesses";
+
+/** One guess at the entry question: who, what they picked/typed, right or not, when, and which question. */
+export type Guess = { p: string; a: string; ok: boolean; t: number; q: string };
 
 /** The secret question. Answers never leave the server. */
 import type { Gate } from "./game";
@@ -43,8 +48,9 @@ export { gateEnabled, isMultipleChoice } from "./game";
 const DEFAULT_GATE: Gate = { question: "", answers: [], hint: "" };
 
 // In-memory fallback for local development.
-const mem = globalThis as unknown as { __pg?: { config: Config | null; cells: Cells; entries: Entries; gate: Gate | null; teamNames: Record<string, string>; broadcast: Broadcast | null; hazards: HazardDraws } };
-mem.__pg ??= { config: null, cells: {}, entries: {}, gate: null, teamNames: {}, broadcast: null, hazards: {} };
+const mem = globalThis as unknown as { __pg?: { config: Config | null; cells: Cells; entries: Entries; gate: Gate | null; teamNames: Record<string, string>; broadcast: Broadcast | null; hazards: HazardDraws; guesses: Guess[] } };
+mem.__pg ??= { config: null, cells: {}, entries: {}, gate: null, teamNames: {}, broadcast: null, hazards: {}, guesses: [] };
+mem.__pg.guesses ??= [];
 mem.__pg.teamNames ??= {};
 mem.__pg.hazards ??= {};
 mem.__pg.broadcast ??= null;
@@ -173,4 +179,19 @@ export async function clearHazardDraw(key: string | null): Promise<void> {
   }
   if (key) delete mem.__pg!.hazards[key];
   else mem.__pg!.hazards = {};
+}
+
+export async function addGuess(g: Guess): Promise<void> {
+  if (redis) await redis.rpush(GUESSES_KEY, g);
+  else mem.__pg!.guesses.push(g);
+}
+
+export async function getGuesses(): Promise<Guess[]> {
+  if (redis) return (await redis.lrange<Guess>(GUESSES_KEY, 0, -1)) ?? [];
+  return mem.__pg!.guesses;
+}
+
+export async function clearGuesses(): Promise<void> {
+  if (redis) await redis.del(GUESSES_KEY);
+  else mem.__pg!.guesses = [];
 }

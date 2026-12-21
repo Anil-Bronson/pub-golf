@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   Config, Hole, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
 } from "@/lib/game";
-import { clearCells, clearEntries, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
+import { clearCells, clearEntries, clearGuesses, getGuesses, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -176,6 +176,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
   if (body.action === "getGate") return NextResponse.json({ ok: true, gate: await getGate() });
+  if (body.action === "getGuesses") return NextResponse.json({ ok: true, guesses: await getGuesses() });
   if (body.action === "setGate") {
     const answers = String(body.answers ?? "").split(",").map((a) => a.trim()).filter(Boolean).slice(0, 20);
     // Multiple choice: drop blank options and keep the right one pointing at the same text.
@@ -194,7 +195,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
   if (body.action === "resetEntries") {
-    await clearEntries();
+    await Promise.all([clearEntries(), clearGuesses()]);
     return NextResponse.json({ ok: true });
   }
   if (body.action === "resetScores") {
