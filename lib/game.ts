@@ -20,6 +20,9 @@ export type Hole = {
   par: number;
   time?: string;
   hazard?: string;
+  /** Map pin. Filled from KNOWN_SPOTS or looked up when the host sets an address. */
+  lat?: number;
+  lng?: number;
 };
 
 export type Phase = "setup" | "captains" | "draft" | "play";

@@ -145,3 +145,22 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .tally { height: 8px; border-radius: 4px; background: var(--card2); margin-top: 4px; overflow: hidden; }
 .tally > div { height: 100%; background: var(--dim); border-radius: 4px; transition: width 0.4s; }
 .tally > div.ok { background: var(--green); }
+
+/* Route map */
+.routemap { height: 58vh; min-height: 320px; max-height: 520px; width: 100%; background: #111; z-index: 0; }
+.mapbtn { position: absolute; top: 10px; right: 10px; z-index: 500; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.pin { width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; font-weight: 900; font-size: 15px; background: var(--green); color: #0b1f14; border: 3px solid #0c1a12; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.pin.done { background: var(--line); color: var(--dim); }
+.pin.now { background: var(--gold); transform: scale(1.25); animation: pinpulse 1.6s ease-out infinite; }
+@keyframes pinpulse { 0% { box-shadow: 0 0 0 0 rgba(251,191,36,.7); } 100% { box-shadow: 0 0 0 18px rgba(251,191,36,0); } }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); }
+.leaflet-popup-content { font-size: 14px; line-height: 1.4; }
+.leaflet-popup-content a { color: var(--green); font-weight: 700; }
+.leaflet-popup-content .muted { color: var(--dim); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--dim); }
+.leaflet-control-attribution { background: rgba(12,26,18,.75) !important; color: var(--dim) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--dim) !important; }
+.routemap img.leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.6); }
+/* Hide hairline seams between darkened tiles */
+.routemap .leaflet-tile-container img { width: 256.5px !important; height: 256.5px !important; }
+.routemap { background: #262626; }

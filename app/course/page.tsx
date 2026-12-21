@@ -2,6 +2,13 @@
 import { BONUSES, PENALTIES } from "@/lib/game";
 import { useGame } from "@/components/useGame";
 import { mapsUrl as mapUrl } from "@/components/Overlays";
+import dynamic from "next/dynamic";
+
+// Leaflet only runs in the browser.
+const RouteMap = dynamic(() => import("@/components/RouteMap"), {
+  ssr: false,
+  loading: () => <div className="card routemap" style={{ display: "grid", placeItems: "center" }}><span className="muted">Loading map…</span></div>,
+});
 
 
 export default function Course() {
@@ -13,6 +20,8 @@ export default function Course() {
     <>
       <h1>🗺️ The Course</h1>
       <p className="sub">{holes.length} holes · par {par} · Lower Lonsdale, North Van</p>
+
+      <RouteMap holes={holes} nowHoleId={state.broadcast.nowHoleId} />
 
       {holes.map((h, i) => (
         <div key={h.id} className="card">

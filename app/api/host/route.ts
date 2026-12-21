@@ -2,9 +2,23 @@ import { NextResponse } from "next/server";
 import {
   Config, Hole, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
 } from "@/lib/game";
+import { KNOWN_SPOTS, normAddress } from "@/lib/places";
 import { clearCells, clearEntries, clearGuesses, getGuesses, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
+
+/** Best-effort OpenStreetMap lookup, biased to North Vancouver. Null if not found or slow. */
+async function geocode(address: string): Promise<[number, number] | null> {
+  const q = /vancouver|bc\b/i.test(address) ? address : `${address}, North Vancouver, BC`;
+  const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: "json", limit: "1", countrycodes: "ca" })}`;
+  try {
+    const r = await fetch(url, { headers: { "User-Agent": "pubgolf-site/1.0" }, signal: AbortSignal.timeout(4000) });
+    const j = (await r.json()) as { lat: string; lon: string }[];
+    return j[0] ? [Number(j[0].lat), Number(j[0].lon)] : null;
+  } catch {
+    return null;
+  }
+}
 
 function hostPin(): string {
   return process.env.HOST_PIN || "6767";
@@ -125,6 +139,10 @@ function apply(c: Config, b: Body): Config | string {
                 par: Math.max(1, Math.min(12, Number(h.par) || x.par)),
                 time: String(h.time ?? x.time ?? "").slice(0, 20),
                 hazard: String(h.hazard ?? x.hazard ?? "").slice(0, 120),
+                // A new address means a new pin (looked up before apply; undefined = no pin yet).
+                ...(h.address !== undefined && String(h.address).slice(0, 80) !== x.address
+                  ? { lat: typeof h.lat === "number" ? h.lat : undefined, lng: typeof h.lng === "number" ? h.lng : undefined }
+                  : {}),
               }
             : x,
         ),
@@ -208,6 +226,16 @@ export async function POST(req: Request) {
     if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
     await setTeamName(String(body.teamId), r.name);
     return NextResponse.json({ ok: true, config: await getConfig() });
+  }
+  // Typing an address for a stop drops its pin on the map: look it up on OpenStreetMap first.
+  if (body.action === "updateHole") {
+    const h = body.hole as Hole | undefined;
+    const old = config.holes.find((x) => x.id === h?.id);
+    const addr = String(h?.address ?? "").trim();
+    if (h && old && h.address !== undefined && addr !== old.address && addr && !KNOWN_SPOTS[normAddress(addr)]) {
+      const c = await geocode(addr);
+      if (c) body.hole = { ...h, lat: c[0], lng: c[1] };
+    }
   }
   const next = apply(config, body);
   if (typeof next === "string") return NextResponse.json({ error: next }, { status: 400 });
