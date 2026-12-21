@@ -133,6 +133,10 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .bmsg, .bnow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-radius: 14px; padding: 10px 12px; font-size: 15px; text-decoration: none; }
 .bmsg { background: var(--gold); color: #3b2500; font-weight: 750; margin-bottom: 6px; cursor: pointer; }
 .bnow { background: #133a25; border: 1px solid #2f6b47; color: var(--text); }
+.hostnext { max-width: 520px; margin: 0 auto; padding: 8px 10px 0; }
+.hostnext .btn.big { min-height: 84px; font-size: 24px; font-weight: 900; }
+.hostsub { display: block; font-size: 15px; font-weight: 650; margin-top: 2px; }
+.hostsent { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 84px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); font-size: 17px; font-weight: 800; }
 .toast { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 60; max-width: 496px; margin: 0 auto; background: var(--green); color: #052e16; font-weight: 800; font-size: 17px; text-align: center; padding: 14px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 
 /* Multiple-choice entry question */

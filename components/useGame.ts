@@ -30,6 +30,7 @@ function useGameSource() {
   const pending = useRef<PendingCells>({});
   const recent = useRef<Recent>({});
   const configHold = useRef<{ config: Config; until: number } | null>(null);
+  const bcastHold = useRef<{ broadcast: Broadcast; until: number } | null>(null);
 
   const overlay = useCallback((cells: Cells): Cells => {
     const now = Date.now();
@@ -49,7 +50,9 @@ function useGameSource() {
       const s = (await r.json()) as State;
       const hold = configHold.current;
       const config = hold && hold.until > Date.now() ? hold.config : s.config;
-      setState({ ...s, config, cells: overlay(s.cells) });
+      const bh = bcastHold.current;
+      const broadcast = bh && bh.until > Date.now() ? bh.broadcast : s.broadcast;
+      setState({ ...s, config, broadcast, cells: overlay(s.cells) });
       setOffline(false);
     } catch {
       setOffline(true);
@@ -75,12 +78,18 @@ function useGameSource() {
     setState((s) => (s ? { ...s, config } : s));
   }, []);
 
+  /** Same for the broadcast, so the host's own screen doesn't flick back to the previous bar. */
+  const setBroadcast = useCallback((broadcast: Broadcast) => {
+    bcastHold.current = { broadcast, until: Date.now() + RECENT_MS };
+    setState((s) => (s ? { ...s, broadcast } : s));
+  }, []);
+
   /** Mark a write as confirmed by the server so stale polls don't revert it. */
   const confirm = useCallback((key: string, cell: Cell | null) => {
     recent.current[key] = { cell, until: Date.now() + RECENT_MS };
   }, []);
 
-  return { state, offline, refresh, setState, setConfig, pending, confirm };
+  return { state, offline, refresh, setState, setConfig, setBroadcast, pending, confirm };
 }
 
 type GameValue = ReturnType<typeof useGameSource>;

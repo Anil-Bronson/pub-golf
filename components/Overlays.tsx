@@ -2,6 +2,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fmtToPar, teamStandings } from "@/lib/game";
+import HostNext from "./HostNext";
 import { useGame } from "./useGame";
 
 const buzz = (pattern: number[]) => {
@@ -19,6 +20,13 @@ export default function Overlays() {
   const path = usePathname();
   const [seenMsg, setSeenMsg] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showToast = (text: string) => {
+    setToast(text);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 5000);
+  };
+  const prevNow = useRef<string | null | undefined>(undefined);
   const prevLeader = useRef<string | null | undefined>(undefined);
   const [a2hs, setA2hs] = useState(false);
   useEffect(() => {
@@ -53,12 +61,24 @@ export default function Overlays() {
     const leader = s.length && (s.length === 1 || s[0].avgToPar < s[1].avgToPar) ? s[0] : null;
     const id = leader?.team.id ?? null;
     if (prevLeader.current !== undefined && id && id !== prevLeader.current) {
-      setToast(`📣 ${leader!.team.name} take the lead! (${fmtToPar(leader!.avgToPar)})`);
+      showToast(`📣 ${leader!.team.name} take the lead! (${fmtToPar(leader!.avgToPar)})`);
       buzz([200, 80, 200, 80, 200]);
-      setTimeout(() => setToast(null), 5000);
     }
     if (id || prevLeader.current === undefined) prevLeader.current = id;
   }, [state]);
+
+  // Everyone's phone pops up (and buzzes) when the host moves to the next bar.
+  const nowId = state ? state.broadcast.nowHoleId : undefined;
+  useEffect(() => {
+    if (!state || nowId === undefined) return;
+    const i = state.config.holes.findIndex((h) => h.id === nowId);
+    if (prevNow.current !== undefined && nowId !== prevNow.current && i >= 0) {
+      showToast(`📍 Hole ${i + 1}: ${state.config.holes[i].name.split(" — ")[0]}`);
+      buzz([120, 60, 120]);
+    }
+    prevNow.current = nowId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowId]);
 
   if (!state || path.startsWith("/qr")) return null;
   const b = state.broadcast;
@@ -88,6 +108,7 @@ export default function Overlays() {
           )}
         </div>
       )}
+      <HostNext />
       {a2hs && path === "/" && (
         <div className="bcast" style={{ position: "static" }}>
           <div className="bnow" onClick={() => { localStorage.setItem("pg-a2hs", "1"); setA2hs(false); }}>

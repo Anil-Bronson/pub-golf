@@ -64,27 +64,3 @@ export function parseWalk(reply: unknown, pts: LatLng[]): LatLng[][] | null {
     pts[i + 1],
   ]);
 }
-
-/** Google Maps only takes 3 stops between start and finish when a link opens in a phone browser. */
-const MAX_STOPS_PER_LINK = 5;
-
-/**
- * Google Maps walking directions through every pinned stop, in order. Split into links of up to
- * 5 stops; each part starts where the last one ended. `from`/`to` are hole numbers.
- */
-export function routeLinks(holes: Hole[]): { from: number; to: number; url: string }[] {
-  // Bar name + address so Google labels each stop by name (not raw coordinates).
-  const pts = holes
-    .map((h, i) => ({ h, n: i + 1 }))
-    .filter(({ h }) => coordsFor(h))
-    .map(({ h, n }) => ({ n, q: `${h.name.split(" — ")[0]}, ${h.address}, North Vancouver, BC` }));
-  const out: { from: number; to: number; url: string }[] = [];
-  for (let i = 0; i < pts.length - 1; i += MAX_STOPS_PER_LINK - 1) {
-    const part = pts.slice(i, i + MAX_STOPS_PER_LINK);
-    const a = part[0], z = part[part.length - 1];
-    const q = new URLSearchParams({ api: "1", origin: a.q, destination: z.q, travelmode: "walking" });
-    if (part.length > 2) q.set("waypoints", part.slice(1, -1).map((p) => p.q).join("|"));
-    out.push({ from: a.n, to: z.n, url: `https://www.google.com/maps/dir/?${q.toString()}` });
-  }
-  return out;
-}

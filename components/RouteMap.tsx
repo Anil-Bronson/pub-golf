@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import type * as Leaflet from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import type { Hole } from "@/lib/game";
-import { type LatLng, SAME_SPOT_M, coordsFor, metres, nextWalk, routeLinks, walkPoints } from "@/lib/places";
+import { type LatLng, SAME_SPOT_M, coordsFor, metres, nextWalk, walkPoints } from "@/lib/places";
 import { mapsUrl } from "./Overlays";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -144,7 +144,6 @@ export default function RouteMap({ holes, nowHoleId }: { holes: Hole[]; nowHoleI
     );
   };
 
-  const routes = routeLinks(holes);
   const up = nextWalk(holes, nowHoleId);
   const short = (h: Hole) => h.name.split(" — ")[0];
   const missing = holes.filter((h) => !coordsFor(h));
@@ -165,11 +164,6 @@ export default function RouteMap({ holes, nowHoleId }: { holes: Hole[]; nowHoleI
           </div>
         )}
         {locating === "denied" && <div className="small muted">Couldn&apos;t get your location. Allow location for this site in your browser settings.</div>}
-        {routes.map((r) => (
-          <a key={r.from} className="btn primary" href={r.url} target="_blank" rel="noreferrer">
-            🚶 {routes.length > 1 ? `Walk holes ${r.from}–${r.to}` : "Whole route"} in Google Maps
-          </a>
-        ))}
         {missing.length > 0 && (
           <div className="small muted">Not on the map yet: {missing.map((h) => h.name.split(" — ")[0]).join(", ")} (no address).</div>
         )}

@@ -44,7 +44,7 @@ function PinPad({ onOk }: { onOk: () => void }) {
 }
 
 function HostPanel() {
-  const { state, setConfig, setState, refresh } = useGame();
+  const { state, setConfig, setBroadcast, refresh } = useGame();
   const [announce, setAnnounce] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
@@ -70,7 +70,7 @@ function HostPanel() {
       const r = await hostCall(action, body);
       if (r.config) setConfig(r.config);
       const bc = (r as { broadcast?: import("@/lib/game").Broadcast }).broadcast;
-      if (bc) setState((s) => (s ? { ...s, broadcast: bc } : s));
+      if (bc) setBroadcast(bc);
       if (!r.config && !bc) refresh();
       if (ok) setMsg({ text: ok });
       return true;
@@ -117,7 +117,7 @@ function HostPanel() {
           );
         })}
       </div>
-      <p className="small muted">Shows a “NOW” banner with a Maps link on every phone. Tap again to clear.</p>
+      <p className="small muted">Normally just use the big NEXT HOLE button at the top of any page once teams are set. Use this list to jump to a different bar, or tap the lit one to clear it.</p>
 
       <h2>📢 Announcement</h2>
       <form className="row" onSubmit={async (e) => {

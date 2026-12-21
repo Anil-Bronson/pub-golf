@@ -99,6 +99,24 @@ export default function ScorePage() {
     setHoleIdx(startHole(state.config, state.cells, team.id, state.broadcast.nowHoleId));
   }, [state, team, holeIdx]);
 
+  // When the host moves everyone on, open scorecards follow (and come back on an undo).
+  const nowId = state?.broadcast.nowHoleId;
+  const lastNow = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!config || nowId === undefined) return;
+    const i = config.holes.findIndex((h) => h.id === nowId);
+    if (lastNow.current !== undefined && lastNow.current !== nowId && i >= 0)
+      setHoleIdx(i);
+    lastNow.current = nowId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowId]);
+
+  // Keep the current hole's number visible in the row (holes 7+ start off-screen).
+  useEffect(() => {
+    const on = document.querySelector<HTMLElement>(".hchip.on");
+    if (on?.parentElement) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.clientWidth / 2;
+  }, [holeIdx]);
+
   const inflight = useRef<Record<string, boolean>>({});
 
   /** Unsent taps survive a reload, a locked phone, or the browser killing the tab. */
@@ -342,7 +360,7 @@ export default function ScorePage() {
       <div style={{ marginTop: 16 }}>
         {hi < config.holes.length - 1 ? (
           <button className="btn big primary" onClick={() => { setHoleIdx(hi + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-            Next hole → {config.holes[hi + 1].name.split(" — ")[0]}
+            Scores for hole {hi + 2} → {config.holes[hi + 1].name.split(" — ")[0]}
           </button>
         ) : (
           <Link className="btn big gold" href="/awards">🏅 Awards &amp; podium</Link>
