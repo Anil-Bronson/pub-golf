@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordsFor, normAddress, parseWalk, routeLinks, walkPoints } from "./places";
+import { coordsFor, nextWalk, normAddress, parseWalk, routeLinks, walkPoints } from "./places";
 import { seedConfig } from "./seed";
 
 describe("route map", () => {
@@ -30,5 +30,15 @@ describe("route map", () => {
     expect(parseWalk(reply, two)).toEqual([[two[0], [49.31, -123.07], two[1]]]);
     expect(parseWalk(reply, pts)).toBeNull();
     expect(parseWalk({ code: "NoRoute" }, two)).toBeNull();
+  });
+  it("finds the walk to the next bar", () => {
+    const at = (id: string | null) => nextWalk(holes, id);
+    expect(at(null)).toBeNull();
+    expect(at("h8")).toBeNull(); // last stop
+    expect(at("h1")).toEqual({ now: 0, next: 1, leg: null }); // opener has no address yet
+    expect(at("h2")?.leg).toBe(0);
+    expect(at("h5")?.leg).toBe(3);
+    expect(at("h6")).toEqual({ now: 5, next: 6, leg: null }); // same building
+    expect(at("h7")?.leg).toBe(4);
   });
 });

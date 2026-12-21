@@ -152,6 +152,15 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .pin { width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; font-weight: 900; font-size: 15px; background: var(--green); color: #0b1f14; border: 3px solid #0c1a12; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .pin.done { background: var(--line); color: var(--dim); }
 .pin.now { background: var(--gold); transform: scale(1.25); animation: pinpulse 1.6s ease-out infinite; }
+.pin.next { background: #f472b6; transform: scale(1.15); }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; }
+.key.now { background: var(--gold); }
+.key.next { background: #f472b6; }
+.leg-glow { animation: legglow 1.4s ease-in-out infinite; }
+.leg-flow { animation: legflow 0.9s linear infinite; }
+@keyframes legglow { 0%, 100% { stroke-opacity: .12; } 50% { stroke-opacity: .55; } }
+@keyframes legflow { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) { .leg-flow { animation: none; } }
 @keyframes pinpulse { 0% { box-shadow: 0 0 0 0 rgba(251,191,36,.7); } 100% { box-shadow: 0 0 0 18px rgba(251,191,36,0); } }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); }
 .leaflet-popup-content { font-size: 14px; line-height: 1.4; }

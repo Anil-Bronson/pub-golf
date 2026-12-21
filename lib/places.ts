@@ -39,6 +39,20 @@ export function walkPoints(holes: Hole[]): LatLng[] {
   return out;
 }
 
+/**
+ * The hole after the current one, and which walk (index into the legs between walkPoints) leads there.
+ * `leg` is null when there's nothing to draw: same building, or either stop isn't on the map.
+ */
+export function nextWalk(holes: Hole[], nowHoleId: string | null): { now: number; next: number; leg: number | null } | null {
+  const now = holes.findIndex((h) => h.id === nowHoleId);
+  if (now < 0 || now + 1 >= holes.length) return null;
+  const next = now + 1;
+  if (!coordsFor(holes[now]) || !coordsFor(holes[next])) return { now, next, leg: null };
+  const from = walkPoints(holes.slice(0, next)).length;
+  const to = walkPoints(holes.slice(0, next + 1)).length;
+  return { now, next, leg: to > from ? from - 1 : null };
+}
+
 /** One street-following line per walk from an OSRM reply, tied to the pins at both ends. Null if unusable. */
 export function parseWalk(reply: unknown, pts: LatLng[]): LatLng[][] | null {
   type Leg = { steps: { geometry: { coordinates: [number, number][] } }[] };
