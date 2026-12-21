@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordsFor, normAddress, routeUrl } from "./places";
+import { coordsFor, normAddress, routeLinks } from "./places";
 import { seedConfig } from "./seed";
 
 describe("route map", () => {
@@ -12,11 +12,14 @@ describe("route map", () => {
     expect(coordsFor({ ...holes[0], lat: 1, lng: 2 })).toEqual([1, 2]);
     expect(normAddress("  226  Esplanade E. ")).toBe("226 esplanade e");
   });
-  it("walking route goes through the stops in order by name", () => {
-    const u = new URL(routeUrl(holes)!);
-    expect(u.searchParams.get("origin")).toContain("Streetcar Brewing");
-    expect(u.searchParams.get("destination")).toContain("Tap & Barrel Shipyards, 8 Lonsdale Ave");
-    expect(u.searchParams.get("waypoints")!.split("|")).toHaveLength(5);
-    expect(u.searchParams.get("travelmode")).toBe("walking");
+  it("walking links cover every stop in order, max 3 in between (phone browser limit)", () => {
+    const links = routeLinks(holes);
+    expect(links.map((l) => [l.from, l.to])).toEqual([[2, 6], [6, 8]]);
+    const u = links.map((l) => new URL(l.url).searchParams);
+    expect(u[0].get("origin")).toContain("Streetcar Brewing");
+    expect(u[1].get("origin")).toBe(u[0].get("destination"));
+    expect(u[1].get("destination")).toContain("Tap & Barrel Shipyards, 8 Lonsdale Ave");
+    for (const q of u) expect((q.get("waypoints") ?? "").split("|").length).toBeLessThanOrEqual(3);
+    expect(routeLinks(holes.slice(0, 2))).toEqual([]);
   });
 });

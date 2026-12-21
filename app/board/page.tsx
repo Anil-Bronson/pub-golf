@@ -16,7 +16,7 @@ export default function Board() {
   const { config, cells } = state;
   const teams = teamStandings(config, cells);
   const players = playerTotals(config, cells)
-    .filter((p) => p.thru > 0)
+    .filter((p) => p.started)
     .sort((a, b) => a.toPar - b.toPar || b.thru - a.thru);
   const feed = feedEvents(config, cells, 25);
   const teamName = (id: string | null) => config.teams.find((t) => t.id === id)?.name ?? "";
@@ -53,7 +53,7 @@ export default function Board() {
                     {[...s.members].sort((a, b) => a.toPar - b.toPar).map((m) => (
                       <div key={m.player.id} className="spread member">
                         <span>{m.player.name} {m.player.birthday && "🎂"}</span>
-                        <span className="muted">{m.thru ? `${m.strokes} (${fmtToPar(m.toPar)}) · thru ${m.thru}` : "not started"}</span>
+                        <span className="muted">{m.started ? `${m.strokes} (${fmtToPar(m.toPar)}) · thru ${m.thru}` : "not started"}</span>
                       </div>
                     ))}
                   </div>

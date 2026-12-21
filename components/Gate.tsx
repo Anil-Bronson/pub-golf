@@ -1,6 +1,6 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGame } from "./useGame";
 import { searchPlayers } from "@/lib/game";
 
@@ -39,18 +39,38 @@ function roast(tries: number, name: string): string {
 /** First-visit gate: pick your name, answer the question about Anil. First try right = bonus mulligan. */
 export default function Gate({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const { state } = useGame();
   const [me, setMe] = useState<string | null | undefined>(undefined);
+  const [again, setAgain] = useState(false);
+  // Polls can lag a few seconds behind our own answer; don't re-ask someone who just got in.
+  const graceUntil = useRef(0);
   useEffect(() => setMe(localStorage.getItem("pg-me")), []);
-  if (path.startsWith("/host") || path.startsWith("/qr") || me) return <>{children}</>;
+
+  // Already joined on this phone, but the host reset the answers (or removed them): ask again.
+  useEffect(() => {
+    if (!me || !state || Date.now() < graceUntil.current) return;
+    const known = state.config.players.some((p) => p.id === me);
+    if (!known || (state.question.enabled && !state.entries[me]?.solved)) setAgain(true);
+  }, [me, state]);
+
+  const enter = (id: string) => {
+    graceUntil.current = Date.now() + 15000;
+    setAgain(false);
+    setMe(id);
+  };
+
+  if (path.startsWith("/host") || path.startsWith("/qr") || (me && !again)) return <>{children}</>;
   if (me === undefined) return <main className="wrap"><p className="muted">Loading…</p></main>;
-  return <GateScreen onEnter={setMe} />;
+  const returning = me && state?.config.players.some((p) => p.id === me) ? me : null;
+  return <GateScreen onEnter={enter} returning={returning} />;
 }
 
-function GateScreen({ onEnter }: { onEnter: (id: string) => void }) {
+/** `returning` = someone who joined before a reset: skip the name list and go straight to the question. */
+function GateScreen({ onEnter, returning }: { onEnter: (id: string) => void; returning: string | null }) {
   const { state } = useGame();
   const setMe = onEnter;
-  const [step, setStep] = useState<Step>("name");
-  const [pick, setPick] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>(returning ? "question" : "name");
+  const [pick, setPick] = useState<string | null>(returning);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; good?: boolean; hint?: string } | null>(null);

@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BONUSES, Cell, Config, Hole, ONCE_BONUSES, PENALTIES, Player, bonusUsedElsewhere, cellKey, emptyCell, fmtToPar, holeScore, isPlayed,
-  mulliganAllowance, mulligansUsed,
+  BONUSES, Cell, Config, Hole, ONCE_BONUSES, PENALTIES, Player, bonusUsedElsewhere, cellKey, emptyCell, fmtToPar, holeScore, holeTotals,
+  isPlayed, mulliganAllowance, mulligansUsed, startHole,
 } from "@/lib/game";
 import { getHostPin, useGame } from "@/components/useGame";
 import TeamNameSheet from "@/components/TeamNameSheet";
@@ -87,17 +87,17 @@ export default function ScorePage() {
       .sort((a, b) => (a.id === team.captainId ? -1 : b.id === team.captainId ? 1 : a.name.localeCompare(b.name)));
   }, [config, team]);
 
-  const holeDone = useCallback(
-    (h: Hole) => members.length > 0 && members.every((m) => isPlayed(cells[cellKey(m.id, h.id)])),
-    [members, cells],
-  );
+  // People marked Away don't hold a hole open.
+  const holeDone = (h: Hole) => {
+    const here = members.filter((m) => m.here);
+    return here.length > 0 && here.every((m) => isPlayed(cells[cellKey(m.id, h.id)]));
+  };
 
-  // Jump to the first unfinished hole once we know the team.
+  // Open on the current hole once we know the team.
   useEffect(() => {
-    if (holeIdx !== null || !config || !members.length) return;
-    const i = config.holes.findIndex((h) => !holeDone(h));
-    setHoleIdx(i === -1 ? config.holes.length - 1 : i);
-  }, [config, members, holeIdx, holeDone]);
+    if (holeIdx !== null || !state || !team) return;
+    setHoleIdx(startHole(state.config, state.cells, team.id, state.broadcast.nowHoleId));
+  }, [state, team, holeIdx]);
 
   const inflight = useRef<Record<string, boolean>>({});
 
@@ -367,8 +367,10 @@ export default function ScorePage() {
 function totalFor(config: Config, cells: Record<string, Cell>, playerId: string) {
   let s = 0, par = 0, played = 0;
   for (const h of config.holes) {
-    const c = cells[cellKey(playerId, h.id)];
-    if (isPlayed(c)) { s += holeScore(c!, h); par += h.par; played++; }
+    const t = holeTotals(cells[cellKey(playerId, h.id)], h);
+    s += t.strokes;
+    par += t.par;
+    if (t.played) played++;
   }
   return { strokes: s, toPar: s - par, played };
 }
@@ -459,6 +461,9 @@ function PlayerRow(props: {
         <button className="more" onClick={() => setOpen((o) => !o)}>
           {open ? "Hide ▴" : "Penalties · bonuses · mulligan ▾"} {!open && extras.join(" ")}
         </button>
+        {score === null && extras.length > 0 && (
+          <span className="small muted" style={{ paddingTop: 8 }}>{fmtToPar(holeTotals(c, hole).strokes)} so far</span>
+        )}
         {score !== null && (
           <span className="small" style={{ fontWeight: 800, paddingTop: 8 }}>
             Hole: {score} <span className={score - hole.par < 0 ? "under" : score - hole.par > 0 ? "over" : ""}>({fmtToPar(score - hole.par)})</span>

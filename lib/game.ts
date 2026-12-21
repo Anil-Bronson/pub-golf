@@ -156,15 +156,45 @@ export const cellKey = (playerId: string, holeId: string) => `${playerId}:${hole
 export const emptyCell = (): Cell => ({ sips: 0, pen: {}, bon: {}, mull: false });
 
 export function isPlayed(c: Cell | undefined): boolean {
-  return !!c && (c.sips > 0 || c.mull);
+  return !!c && (c.sips > 0 || c.mull || (c.pen.dnf ?? 0) > 0);
 }
 
 const sumBy = (rec: Record<string, number>, list: readonly { id: string; v: number }[]) =>
   list.reduce((s, x) => s + (rec[x.id] ?? 0) * x.v, 0);
 
+const extras = (cell: Cell) => sumBy(cell.pen, PENALTIES) - sumBy(cell.bon, BONUSES);
+
+/** Not finishing counts as at least par before the +3, so bailing early never beats finishing. */
 export function holeScore(cell: Cell, hole: Hole): number {
   if (cell.mull) return hole.par;
-  return cell.sips + sumBy(cell.pen, PENALTIES) - sumBy(cell.bon, BONUSES);
+  const sips = cell.pen.dnf ? Math.max(hole.par, cell.sips) : cell.sips;
+  return sips + extras(cell);
+}
+
+/**
+ * What a hole adds to a player's total. Penalties or bonuses entered before the first sip count
+ * straight away, without par (or a lone spill would look like a hole finished under par).
+ */
+export function holeTotals(cell: Cell | undefined, hole: Hole): { strokes: number; par: number; played: boolean } {
+  if (!cell) return { strokes: 0, par: 0, played: false };
+  if (!isPlayed(cell)) return { strokes: extras(cell), par: 0, played: false };
+  return { strokes: holeScore(cell, hole), par: hole.par, played: true };
+}
+
+/**
+ * Which hole a captain's scorecard opens on: the furthest of where the host says we are and the
+ * team's own progress. Never jumps back because someone left early or skipped a bar.
+ */
+export function startHole(config: Config, cells: Cells, teamId: string, nowHoleId: string | null): number {
+  const members = config.players.filter((p) => p.teamId === teamId);
+  const here = members.filter((p) => p.here);
+  const team = here.length ? here : members;
+  const has = (h: Hole) => (p: Player) => isPlayed(cells[cellKey(p.id, h.id)]);
+  let last = -1;
+  config.holes.forEach((h, i) => { if (members.some(has(h))) last = i; });
+  const progress = last < 0 ? 0 : team.every(has(config.holes[last])) ? last + 1 : last;
+  const now = config.holes.findIndex((h) => h.id === nowHoleId);
+  return Math.min(Math.max(progress, now), config.holes.length - 1);
 }
 
 export type PlayerTotal = {
@@ -173,6 +203,7 @@ export type PlayerTotal = {
   par: number;
   toPar: number;
   thru: number;
+  started: boolean; // has a hole or at least a penalty/bonus on the board
 };
 
 export function playerTotals(config: Config, cells: Cells): PlayerTotal[] {
@@ -180,14 +211,15 @@ export function playerTotals(config: Config, cells: Cells): PlayerTotal[] {
     let strokes = 0;
     let par = 0;
     let thru = 0;
+    let started = false;
     for (const hole of config.holes) {
-      const c = cells[cellKey(player.id, hole.id)];
-      if (!isPlayed(c)) continue;
-      strokes += holeScore(c!, hole);
-      par += hole.par;
-      thru++;
+      const t = holeTotals(cells[cellKey(player.id, hole.id)], hole);
+      strokes += t.strokes;
+      par += t.par;
+      if (t.played) thru++;
+      if (t.played || t.strokes) started = true;
     }
-    return { player, strokes, par, toPar: strokes - par, thru };
+    return { player, strokes, par, toPar: strokes - par, thru, started };
   });
 }
 
@@ -196,15 +228,15 @@ export type TeamStanding = {
   members: PlayerTotal[];
   avgStrokes: number;
   avgToPar: number;
-  playing: number; // members with at least one hole scored
+  playing: number; // members with anything scored
 };
 
-/** Team score = average over members who have played at least one hole. */
+/** Team score = average over members with anything scored. */
 export function teamStandings(config: Config, cells: Cells): TeamStanding[] {
   const totals = playerTotals(config, cells);
   const rows = config.teams.map((team) => {
     const members = totals.filter((t) => t.player.teamId === team.id);
-    const active = members.filter((m) => m.thru > 0);
+    const active = members.filter((m) => m.started);
     const n = active.length;
     const avgStrokes = n ? active.reduce((s, m) => s + m.strokes, 0) / n : 0;
     const avgToPar = n ? active.reduce((s, m) => s + m.toPar, 0) / n : 0;

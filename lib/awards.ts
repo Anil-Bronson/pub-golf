@@ -10,7 +10,7 @@ export function feedEvents(config: Config, cells: Cells, limit = 15): FeedEvent[
   for (const p of config.players) {
     for (const h of config.holes) {
       const c = cells[cellKey(p.id, h.id)];
-      if (!c || !isPlayed(c)) continue;
+      if (!c) continue;
       const t = c.t ?? 0;
       const where = h.name.split(" — ")[0];
       for (const x of PENALTIES) {
@@ -45,13 +45,13 @@ function leaders(values: { name: string; v: number }[], dir: "max" | "min" = "ma
 }
 
 export function computeAwards(config: Config, cells: Cells): Award[] {
-  const totals = playerTotals(config, cells).filter((t) => t.thru > 0);
+  const totals = playerTotals(config, cells).filter((t) => t.started);
   const per = (fn: (c: NonNullable<Cells[string]>, h: Hole) => number) =>
     totals.map((t) => ({
       name: t.player.name,
       v: config.holes.reduce((s, h) => {
         const c = cells[cellKey(t.player.id, h.id)];
-        return s + (c && isPlayed(c) ? fn(c, h) : 0);
+        return s + (c ? fn(c, h) : 0);
       }, 0),
     }));
   const awards: Award[] = [];
@@ -62,7 +62,7 @@ export function computeAwards(config: Config, cells: Cells): Award[] {
   const halfway = Math.ceil(config.holes.length / 2);
   const eligible = totals.filter((t) => t.thru >= halfway);
   add("low", "🥇", "Low Round", "Best individual score vs par", leaders(eligible.map((t) => ({ name: t.player.name, v: t.toPar })), "min"), (v) => (v > 0 ? `+${v}` : v === 0 ? "E" : `${v}`));
-  add("sharp", "🎯", "Sharpshooter", "Most holes under par", leaders(per((c, h) => (holeScore(c, h) < h.par ? 1 : 0))), (v) => `${v} holes`);
+  add("sharp", "🎯", "Sharpshooter", "Most holes under par", leaders(per((c, h) => (isPlayed(c) && holeScore(c, h) < h.par ? 1 : 0))), (v) => `${v} holes`);
   add("spill", "💦", "Butterfingers", "Most spills", leaders(per((c) => c.pen.spill ?? 0)), (v) => `${v} spills`);
   add("hazard", "⚠️", "Hazard Magnet", "Most hazard penalties", leaders(per((c) => c.pen.hazard ?? 0)), (v) => `${v} hazards`);
   add("pee", "🚽", "Tiny Bladder", "Most bathroom breaks", leaders(per((c) => c.pen.pee ?? 0)), (v) => `${v} trips`);

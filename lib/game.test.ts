@@ -147,3 +147,32 @@ describe("multiple choice gate", () => {
     expect(gateEnabled({ question: "", answers: [], hint: "" })).toBe(false);
   });
 });
+
+import { holeScore as hs, playerTotals as pt, startHole } from "./game";
+describe("DNF, early penalties and opening hole", () => {
+  const cfg = seedConfig();
+  cfg.teams = [{ id: "t1", name: "T", captainId: "kate" }];
+  cfg.players = cfg.players.map((p) => (["kate", "lucy"].includes(p.id) ? { ...p, teamId: "t1" } : p));
+  const cell = (sips: number, pen: Record<string, number> = {}) => ({ sips, pen, bon: {}, mull: false });
+  const opener = cfg.holes[0]; // par 6
+  it("DNF is never better than par + 3, and can be worse", () => {
+    expect(hs(cell(1, { dnf: 1 }), opener)).toBe(9);
+    expect(hs(cell(0, { dnf: 1 }), opener)).toBe(9);
+    expect(hs(cell(8, { dnf: 1 }), opener)).toBe(11);
+    expect(hs(cell(1, { dnf: 1, puke: 1 }), opener)).toBe(14);
+  });
+  it("counts penalties before the first sip, without par", () => {
+    const k = pt(cfg, { "kate:h1": cell(0, { pee: 1 }) }).find((x) => x.player.id === "kate")!;
+    expect([k.strokes, k.toPar, k.thru, k.started]).toEqual([2, 2, 0, true]);
+  });
+  it("opens on the current hole, never back on one somebody missed", () => {
+    const cells = { "kate:h1": cell(6), "lucy:h1": cell(6), "kate:h2": cell(4), "kate:h3": cell(4) };
+    expect(startHole(cfg, {}, "t1", null)).toBe(0);
+    expect(startHole(cfg, cells, "t1", null)).toBe(2); // lucy still needs hole 3
+    expect(startHole(cfg, cells, "t1", "h1")).toBe(2); // host forgot to move the banner
+    expect(startHole(cfg, cells, "t1", "h4")).toBe(3);
+    const left = { ...cfg, players: cfg.players.map((p) => (p.id === "lucy" ? { ...p, here: false } : p)) };
+    expect(startHole(left, cells, "t1", null)).toBe(3);
+    expect(startHole(left, { "kate:h8": cell(1) }, "t1", "h8")).toBe(7);
+  });
+});

@@ -220,7 +220,7 @@ export async function POST(req: Request) {
     await clearCells();
     return NextResponse.json({ ok: true });
   }
-  const config = await getConfig();
+  let config = await getConfig();
   if (body.action === "renameTeam") {
     const r = checkTeamName(config, String(body.teamId), String(body.name ?? ""));
     if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
@@ -231,10 +231,14 @@ export async function POST(req: Request) {
   if (body.action === "updateHole") {
     const h = body.hole as Hole | undefined;
     const old = config.holes.find((x) => x.id === h?.id);
-    const addr = String(h?.address ?? "").trim();
-    if (h && old && h.address !== undefined && addr !== old.address && addr && !KNOWN_SPOTS[normAddress(addr)]) {
-      const c = await geocode(addr);
-      if (c) body.hole = { ...h, lat: c[0], lng: c[1] };
+    if (h && old && h.address !== undefined) {
+      const address = String(h.address).trim().slice(0, 80);
+      const lookup = address && address !== old.address && !KNOWN_SPOTS[normAddress(address)];
+      const c = lookup ? await geocode(address) : null;
+      // The editor sends the whole hole back, old pin included, so only trust a pin we just looked up.
+      body.hole = { ...h, address, lat: c?.[0], lng: c?.[1] };
+      // The lookup can take seconds; re-read so changes made meanwhile aren't overwritten.
+      if (lookup) config = await getConfig();
     }
   }
   const next = apply(config, body);

@@ -49,6 +49,7 @@ export default function Course() {
         <div><b>1 sip = 1 stroke.</b> Finish the drink in as few sips as you can. Lowest total wins.</div>
         <div><b>The Opener:</b> everyone brings a tall boy. That&apos;s hole 1, par {holes[0]?.par ?? 6}.</div>
         <div><b>Captains</b> enter scores for their whole team. Team score is the average per player.</div>
+        <div><b>Didn&apos;t finish?</b> You score par or your sips, whichever is higher, plus 3. Other penalties stack on top.</div>
         <div><b>Non-drinkers</b> play the NA drink at every stop, same par.</div>
         <div><b>🎂 Birthday mulligan:</b> one per player (Anil gets two). It turns any hole into par.</div>
       </div>
