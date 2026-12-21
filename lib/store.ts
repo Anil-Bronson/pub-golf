@@ -38,6 +38,18 @@ const GATE_KEY = "pg:gate";
 // Every entry-question guess, host-only (never in /api/state, or a solver's pick would reveal the answer).
 const GUESSES_KEY = "pg:guesses";
 
+// Walking line for the map, looked up once per course layout (`key` = the stops' coordinates).
+const WALK_KEY = "pg:walk";
+export type Walk = { key: string; legs: [number, number][][] };
+let memWalk: Walk | null = null;
+export async function getWalk(): Promise<Walk | null> {
+  return redis ? await redis.get<Walk>(WALK_KEY) : memWalk;
+}
+export async function saveWalk(w: Walk): Promise<void> {
+  if (redis) await redis.set(WALK_KEY, w);
+  else memWalk = w;
+}
+
 /** One guess at the entry question: who, what they picked/typed, right or not, when, and which question. */
 export type Guess = { p: string; a: string; ok: boolean; t: number; q: string };
 

@@ -20,6 +20,37 @@ export function coordsFor(h: Hole): [number, number] | null {
   return KNOWN_SPOTS[normAddress(h.address ?? "")] ?? null;
 }
 
+export type LatLng = [number, number];
+
+/** Rough distance in metres (fine at bar-crawl scale). */
+export const metres = (a: LatLng, b: LatLng) =>
+  Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+
+/** Stops closer than this share a pin (same building). */
+export const SAME_SPOT_M = 30;
+
+/** Pinned stops in walking order; a stop in the same building as the one before adds no walk. */
+export function walkPoints(holes: Hole[]): LatLng[] {
+  const out: LatLng[] = [];
+  for (const h of holes) {
+    const c = coordsFor(h);
+    if (c && (!out.length || metres(out[out.length - 1], c) >= SAME_SPOT_M)) out.push(c);
+  }
+  return out;
+}
+
+/** One street-following line per walk from an OSRM reply, tied to the pins at both ends. Null if unusable. */
+export function parseWalk(reply: unknown, pts: LatLng[]): LatLng[][] | null {
+  type Leg = { steps: { geometry: { coordinates: [number, number][] } }[] };
+  const legs = (reply as { routes?: { legs?: Leg[] }[] } | null)?.routes?.[0]?.legs;
+  if (!legs || legs.length !== pts.length - 1) return null;
+  return legs.map((l, i) => [
+    pts[i],
+    ...l.steps.flatMap((s) => s.geometry.coordinates.map(([lng, lat]): LatLng => [lat, lng])),
+    pts[i + 1],
+  ]);
+}
+
 /** Google Maps only takes 3 stops between start and finish when a link opens in a phone browser. */
 const MAX_STOPS_PER_LINK = 5;
 

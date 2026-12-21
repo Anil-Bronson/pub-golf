@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coordsFor, normAddress, routeLinks } from "./places";
+import { coordsFor, normAddress, parseWalk, routeLinks, walkPoints } from "./places";
 import { seedConfig } from "./seed";
 
 describe("route map", () => {
@@ -21,5 +21,14 @@ describe("route map", () => {
     expect(u[1].get("destination")).toContain("Tap & Barrel Shipyards, 8 Lonsdale Ave");
     for (const q of u) expect((q.get("waypoints") ?? "").split("|").length).toBeLessThanOrEqual(3);
     expect(routeLinks(holes.slice(0, 2))).toEqual([]);
+  });
+  it("walk skips same-building stops and ties each street line to its pins", () => {
+    const pts = walkPoints(holes);
+    expect(pts).toHaveLength(6); // 7 pinned bars, Copperpenny + Shaketown share a building
+    const two = pts.slice(0, 2);
+    const reply = { routes: [{ legs: [{ steps: [{ geometry: { coordinates: [[-123.07, 49.31]] } }] }] }] };
+    expect(parseWalk(reply, two)).toEqual([[two[0], [49.31, -123.07], two[1]]]);
+    expect(parseWalk(reply, pts)).toBeNull();
+    expect(parseWalk({ code: "NoRoute" }, two)).toBeNull();
   });
 });

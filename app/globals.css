@@ -162,5 +162,5 @@ label.f { display: block; font-size: 13px; color: var(--dim); font-weight: 700; 
 .leaflet-control-attribution a { color: var(--dim) !important; }
 .routemap img.leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.6); }
 /* Hide hairline seams between darkened tiles */
-.routemap .leaflet-tile-container img { width: 256.5px !important; height: 256.5px !important; }
+.routemap .leaflet-tile-container img { width: 257px !important; height: 257px !important; mix-blend-mode: normal !important; }
 .routemap { background: #262626; }

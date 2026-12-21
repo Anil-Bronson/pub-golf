@@ -3,12 +3,8 @@ import "leaflet/dist/leaflet.css";
 import type * as Leaflet from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import type { Hole } from "@/lib/game";
-import { coordsFor, routeLinks } from "@/lib/places";
+import { type LatLng, SAME_SPOT_M, coordsFor, metres, routeLinks, walkPoints } from "@/lib/places";
 import { mapsUrl } from "./Overlays";
-
-/** Rough distance in metres (fine at bar-crawl scale). */
-const metres = (a: [number, number], b: [number, number]) =>
-  Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -50,6 +46,21 @@ export default function RouteMap({ holes, nowHoleId }: { holes: Hole[]; nowHoleI
     };
   }, []);
 
+  // Street-following line between stops; refetched only when a stop moves. undefined = still loading.
+  const [walk, setWalk] = useState<LatLng[][] | null | undefined>(undefined);
+  const layout = JSON.stringify(walkPoints(holes));
+  useEffect(() => {
+    let stale = false;
+    setWalk(undefined);
+    fetch("/api/route", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => !stale && setWalk(j.legs ?? null))
+      .catch(() => !stale && setWalk(null));
+    return () => {
+      stale = true;
+    };
+  }, [layout]);
+
   // Draw (and redraw when the course or the current bar changes).
   const fitted = useRef(false);
   useEffect(() => {
@@ -60,12 +71,14 @@ export default function RouteMap({ holes, nowHoleId }: { holes: Hole[]; nowHoleI
     if (!stops.length) return;
     const nowIdx = holes.findIndex((h) => h.id === nowHoleId);
 
-    lib.polyline(stops.map((s) => s.c), { color: "#4ade80", weight: 4, opacity: 0.8, dashArray: "2 9", lineCap: "round" }).addTo(g);
+    // Straight lines only as a fallback when directions couldn't be loaded.
+    const line = walk === undefined ? [] : (walk ?? [walkPoints(holes)]);
+    lib.polyline(line, { color: "#4ade80", weight: 4, opacity: 0.8, dashArray: "2 9", lineCap: "round" }).addTo(g);
 
     // Stops in the same building (Copperpenny + Shaketown) share one pin labelled "6·7".
     const groups: { c: [number, number]; items: { h: Hole; i: number }[] }[] = [];
     for (const st of stops) {
-      const near = groups.find((gr) => metres(gr.c, st.c) < 30);
+      const near = groups.find((gr) => metres(gr.c, st.c) < SAME_SPOT_M);
       if (near) near.items.push({ h: st.h, i: st.i });
       else groups.push({ c: st.c, items: [{ h: st.h, i: st.i }] });
     }
@@ -89,7 +102,7 @@ export default function RouteMap({ holes, nowHoleId }: { holes: Hole[]; nowHoleI
       m.fitBounds(lib.latLngBounds(stops.map((s) => s.c)), { padding: [36, 36], maxZoom: 17 });
       fitted.current = true;
     }
-  }, [ready, holes, nowHoleId]);
+  }, [ready, holes, nowHoleId, walk]);
 
   const locate = () => {
     const m = map.current, lib = L.current;
