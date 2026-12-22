@@ -6,6 +6,8 @@ import {
   isPlayed, mulliganAllowance, mulligansUsed, startHole,
 } from "@/lib/game";
 import { getHostPin, useGame } from "@/components/useGame";
+import CheckIn from "@/components/CheckIn";
+import MyNight from "@/components/MyNight";
 import TeamNameSheet from "@/components/TeamNameSheet";
 import { HAZARD_DECK } from "@/lib/hazards";
 
@@ -244,6 +246,7 @@ export default function ScorePage() {
     return (
       <>
         <Header />
+        <div style={{ marginBottom: 12 }}><CheckIn me={me} /></div>
         <div className="card stack">
           <p style={{ margin: 0 }}>Teams haven&apos;t been picked yet. Captains get drawn at the opener 🎲</p>
           <Link className="btn big primary" href="/teams">Watch the captain draw</Link>
@@ -252,34 +255,7 @@ export default function ScorePage() {
       </>
     );
 
-  if (!team && !isHost) {
-    const myTeam = config.teams.find((t) => t.id === config.players.find((p) => p.id === me)?.teamId);
-    const cap = config.players.find((p) => p.id === myTeam?.captainId);
-    const mt = me ? totalFor(config, cells, me) : null;
-    return (
-      <>
-        <Header />
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>📵 Captains keep score</h2>
-          {myTeam ? (
-            <p style={{ margin: 0 }}>
-              You&apos;re on <b>{myTeam.name}</b>. Tell <b>{cap?.name.split(" ")[0]}</b> your sips after every drink.
-            </p>
-          ) : (
-            <p style={{ margin: 0 }}>You&apos;re not on a team yet. Find Anil.</p>
-          )}
-          {mt && mt.played > 0 && (
-            <p style={{ margin: 0 }}>
-              Your score so far: <b>{mt.strokes}</b> <span className="muted">({fmtToPar(mt.toPar)})</span>
-            </p>
-          )}
-          <Link className="btn big primary" href="/board">🏆 Leaderboard</Link>
-          <Link className="btn big" href="/course">🗺️ Course &amp; rules</Link>
-        </div>
-        <p className="small muted" style={{ marginTop: 12 }}>Captain&apos;s phone died? Anil can hand the scorecard to someone else.</p>
-      </>
-    );
-  }
+  if (!team && !isHost) return <MyNight state={state} me={me} />;
 
   if (!team)
     return (

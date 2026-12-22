@@ -128,7 +128,7 @@ function HostPanel() {
         <button className="btn primary" disabled={busy || !announce.trim()}>Send</button>
       </form>
       <div className="chips">
-        {["Leaving in 5 min! 🚶", "Last call, finish up! 🍺", "Group photo! 📸", "Water break 💧", "Roll call! Is everyone here? 🙋"].map((m) => (
+        {["Leaving in 5 min! 🚶", "Group photo! 📸", "Water break 💧", "Roll call! Is everyone here? 🙋"].map((m) => (
           <button key={m} className="chip" disabled={busy} onClick={() => act("announce", { message: m }, "Sent to everyone")}>{m}</button>
         ))}
       </div>
@@ -309,6 +309,7 @@ function HostPanel() {
         <button className="btn danger" style={{ width: "100%" }} onClick={() => confirm("Undo all teams and captains?") && act("resetTeams", {}, "Teams reset")}>Reset teams &amp; captains</button>
         <button className="btn danger" style={{ width: "100%" }} onClick={() => confirm("Wipe EVERY score? Can't be undone.") && act("resetScores", {}, "Scores wiped")}>Wipe all scores</button>
         <button className="btn danger" style={{ width: "100%" }} onClick={() => confirm("Make everyone answer the question again (and clear bonus mulligans)?") && act("resetEntries", {}, "Entry answers reset")}>Reset entry answers</button>
+        <button className="btn danger" style={{ width: "100%" }} onClick={() => confirm("Clear every “I'm here” check-in? People will have to tap it again.") && act("clearCheckins", {}, "Check-ins cleared")}>Clear “I&apos;m here” check-ins</button>
         <button className="btn ghost" style={{ width: "100%" }} onClick={() => { localStorage.removeItem("pg-host-pin"); location.reload(); }}>Lock host screen</button>
       </div>
     </>

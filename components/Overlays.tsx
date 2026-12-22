@@ -3,6 +3,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fmtToPar, teamStandings } from "@/lib/game";
 import HostNext from "./HostNext";
+import LastCall from "./LastCall";
 import { useGame } from "./useGame";
 
 const buzz = (pattern: number[]) => {
@@ -80,7 +81,19 @@ export default function Overlays() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nowId]);
 
-  if (!state || path.startsWith("/qr")) return null;
+  // Last call: pop up and buzz once when it starts.
+  const lastCall = state ? (state.broadcast.lastCall ?? null) : undefined;
+  const prevCall = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    if (lastCall === undefined) return;
+    if (prevCall.current !== undefined && lastCall && lastCall !== prevCall.current) {
+      showToast("⏰ Last call! 10 minutes");
+      buzz([300, 100, 300, 100, 300]);
+    }
+    prevCall.current = lastCall;
+  }, [lastCall]);
+
+  if (!state || path.startsWith("/qr") || path.startsWith("/receipt")) return null;
   const b = state.broadcast;
   const now = state.config.holes.find((h) => h.id === b.nowHoleId);
   const nowIdx = now ? state.config.holes.indexOf(now) + 1 : 0;
@@ -92,7 +105,7 @@ export default function Overlays() {
 
   return (
     <>
-      {(now || showMsg) && (
+      {(now || showMsg || b.lastCall) && (
         <div className="bcast">
           {showMsg && (
             <div className="bmsg pop" onClick={dismiss}>
@@ -103,9 +116,10 @@ export default function Overlays() {
           {now && (
             <a className="bnow" href={mapsUrl(now.name, now.address)} target="_blank" rel="noreferrer">
               <span>📍 <b>NOW · Hole {nowIdx}:</b> {now.name.split(" — ")[0]}</span>
-              <span className="small">Maps ›</span>
+              <span className="small" style={{ whiteSpace: "nowrap" }}>Maps ›</span>
             </a>
           )}
+          {b.lastCall && <LastCall until={b.lastCall} next={state.config.holes[nowIdx]?.name.split(" — ")[0]} />}
         </div>
       )}
       <HostNext />

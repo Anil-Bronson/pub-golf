@@ -28,14 +28,14 @@ export default function HostNext() {
   const next = holes[now + 1]; // nothing started yet (-1) means hole 1
   const short = (name = "") => name.split(" — ")[0];
 
-  const go = async (holeId: string | null, undo = false) => {
+  const send = async (action: string, body: Record<string, unknown>, done: () => void) => {
     if (busy) return;
     setBusy(true);
     setErr(null);
     try {
-      const r = (await hostCall("setNow", { holeId })) as unknown as { broadcast: Broadcast };
+      const r = (await hostCall(action, body)) as unknown as { broadcast: Broadcast };
       setBroadcast(r.broadcast);
-      setSent(undo || !holeId ? null : { to: holeId, from: now < 0 ? null : nowId });
+      done();
     } catch {
       setErr("Didn't send. Check your signal and tap again.");
       setBusy(false);
@@ -43,6 +43,12 @@ export default function HostNext() {
     }
     setTimeout(() => setBusy(false), COOL_MS);
   };
+
+  const go = (holeId: string | null, undo = false) =>
+    send("setNow", { holeId }, () => {
+      setSent(undo || !holeId ? null : { to: holeId, from: now < 0 ? null : nowId });
+    });
+  const running = !!state.broadcast.lastCall;
 
   const at = sent && holes.findIndex((h) => h.id === sent.to);
   return (
@@ -61,6 +67,16 @@ export default function HostNext() {
         </button>
       ) : (
         <div className="hostsent">🏁 Last hole! Nothing left to press.</div>
+      )}
+      {now >= 0 && !sent && (
+        running ? (
+          <div className="hostsent slim">
+            <span className="grow">⏰ Last call is on</span>
+            <button className="btn" disabled={busy} onClick={() => send("cancelLastCall", {}, () => {})}>Cancel</button>
+          </div>
+        ) : (
+          <button className="btn slim" disabled={busy} onClick={() => send("lastCall", {}, () => {})}>⏰ Last call · 10 minutes</button>
+        )
       )}
       {err && <div className="banner err" style={{ marginTop: 8 }}>{err}</div>}
     </div>

@@ -73,6 +73,7 @@ export default function Awards() {
         <button className="btn ghost" style={{ marginTop: 8, width: "100%" }} onClick={() => { setShown(total); setBoom((b) => b + 1); }}>Show all</button>
       )}
       {shown >= total && top.length > 0 && <p className="muted" style={{ textAlign: "center" }}>🎂 Happy birthday Anil! Get home safe. 🚕</p>}
+      <Link href="/receipt" className="btn big" style={{ marginTop: 12 }}>🧾 Get your receipt</Link>
       <Link href="/board" className="btn ghost" style={{ marginTop: 12, width: "100%" }}>← Leaderboard</Link>
     </>
   );

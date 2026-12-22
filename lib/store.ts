@@ -1,6 +1,6 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
-import { EMPTY_BROADCAST } from "./game";
+import { EMPTY_BROADCAST, withCheckins } from "./game";
 import type { Broadcast, Cell, Cells, Config, Entries, Entry, HazardDraws } from "./game";
 import { seedConfig } from "./seed";
 
@@ -91,10 +91,31 @@ async function getTeamNames(): Promise<Record<string, string>> {
   return mem.__pg!.teamNames;
 }
 
-/** Config with captain-chosen team names applied. */
+// Check-ins, one field per player, so 30 people tapping at once can't overwrite each other.
+const HERE_KEY = "pg:here";
+const memHere = globalThis as unknown as { __pgHere?: Record<string, string> };
+memHere.__pgHere ??= {};
+async function getCheckins(): Promise<Record<string, string | number>> {
+  if (redis) return (await redis.hgetall<Record<string, string | number>>(HERE_KEY)) ?? {};
+  return memHere.__pgHere!;
+}
+/** true = here, false = away, null = forget the mark. */
+export async function setCheckin(playerId: string, here: boolean | null): Promise<void> {
+  if (redis) {
+    if (here === null) await redis.hdel(HERE_KEY, playerId);
+    else await redis.hset(HERE_KEY, { [playerId]: here ? "1" : "0" });
+  } else if (here === null) delete memHere.__pgHere![playerId];
+  else memHere.__pgHere![playerId] = here ? "1" : "0";
+}
+export async function clearCheckins(): Promise<void> {
+  if (redis) await redis.del(HERE_KEY);
+  else memHere.__pgHere = {};
+}
+
+/** Config with captain-chosen team names and check-ins applied. */
 export async function getConfig(): Promise<Config> {
-  const [c, names] = await Promise.all([getBaseConfig(), getTeamNames()]);
-  return { ...c, teams: c.teams.map((t) => (names[t.id] ? { ...t, name: names[t.id] } : t)) };
+  const [c, names, marks] = await Promise.all([getBaseConfig(), getTeamNames(), getCheckins()]);
+  return { ...withCheckins(c, marks), teams: c.teams.map((t) => (names[t.id] ? { ...t, name: names[t.id] } : t)) };
 }
 
 export async function setTeamName(teamId: string, name: string): Promise<void> {

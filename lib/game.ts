@@ -48,7 +48,13 @@ export type Cell = {
 };
 
 /** Host-to-everyone messages: where the group is now, plus a one-line announcement. */
-export type Broadcast = { nowHoleId: string | null; message: string; msgId: number };
+export type Broadcast = {
+  nowHoleId: string | null;
+  message: string;
+  msgId: number;
+  lastCall?: number | null; // when the current last call runs out (ms)
+};
+export const LAST_CALL_MS = 10 * 60 * 1000;
 export const EMPTY_BROADCAST: Broadcast = { nowHoleId: null, message: "", msgId: 0 };
 
 /** Hazard cards drawn from the deck, keyed `${teamId}:${holeId}`. */
@@ -287,6 +293,33 @@ export function snakeOrder(captainIds: string[], picks: number): string[] {
   return out;
 }
 
+/**
+ * Who's here: people who tapped "I'm here" or were marked by the host ("1"), never those marked away ("0").
+ * With no mark, only the birthday captain and people already on a team count.
+ */
+export function withCheckins(config: Config, marks: Record<string, string | number>): Config {
+  return {
+    ...config,
+    players: config.players.map((p) => {
+      const m = marks[p.id];
+      return { ...p, here: m === undefined ? !!p.birthday || !!p.teamId : String(m) === "1" };
+    }),
+  };
+}
+
+/** The team with the fewest people who are here. */
+export function smallestTeam(c: Config): string | null {
+  const size = (tid: string) => c.players.filter((p) => p.here && p.teamId === tid).length;
+  return [...c.teams].sort((x, y) => size(x.id) - size(y.id))[0]?.id ?? null;
+}
+
+/** Place among everyone with a score (ties share a place). Null if they haven't started. */
+export function rankOf(totals: PlayerTotal[], playerId: string): { rank: number; of: number } | null {
+  const playing = totals.filter((t) => t.started);
+  const me = playing.find((t) => t.player.id === playerId);
+  return me ? { rank: 1 + playing.filter((t) => t.toPar < me.toPar).length, of: playing.length } : null;
+}
+
 /** Players who are here but not yet on a team. */
 export function undrafted(config: Config): Player[] {
   return config.players.filter((p) => p.here && !p.teamId);
@@ -325,7 +358,9 @@ export function makeTeams(config: Config, captainIds: string[], rng: Rng): Confi
 export function currentPicker(config: Config): string | null {
   if (config.phase !== "draft") return null;
   if (undrafted(config).length === 0) return null;
-  return config.draftOrder[config.picks.length] ?? null;
+  // Worked out live (not from a fixed-length list) so people checking in mid-draft always get a turn.
+  const n = config.picks.length;
+  return snakeOrder(config.teams.map((t) => t.captainId), n + 1)[n] ?? null;
 }
 
 export function slug(name: string): string {

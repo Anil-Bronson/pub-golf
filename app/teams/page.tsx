@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Config, currentPicker, undrafted } from "@/lib/game";
 import { getHostPin, hostCall, useGame } from "@/components/useGame";
+import CheckIn from "@/components/CheckIn";
 import TeamNameSheet from "@/components/TeamNameSheet";
 
 const first = (n?: string) => n?.split(" ")[0] ?? "";
@@ -80,8 +81,10 @@ export default function Teams() {
   return (
     <>
       <h1>🎲 Teams</h1>
-      <p className="sub">{here} players here · {config.teamCount} teams · Anil is captain, it&apos;s his birthday</p>
+      <p className="sub">{here} of {config.players.length} here · {config.teamCount} teams · Anil is captain, it&apos;s his birthday</p>
       {err && <div className="banner err">{err}</div>}
+
+      {!revealing && <div style={{ marginBottom: 12 }}><CheckIn me={me} /></div>}
 
       {config.phase === "setup" && (
         <div className="card stack">
@@ -161,6 +164,18 @@ export default function Teams() {
             </>
           )}
 
+          {isHost && config.phase === "play" && pool.length > 0 && (
+            <>
+              <h2>Just arrived ({pool.length})</h2>
+              <p className="small muted" style={{ marginTop: 0 }}>Tap a name to put them on the smallest team.</p>
+              <div className="pickgrid">
+                {pool.map((p) => (
+                  <button key={p.id} className="pickbtn" disabled={busy} onClick={() => act("joinSmallest", { playerId: p.id })}>＋ {p.name}</button>
+                ))}
+              </div>
+            </>
+          )}
+
           {naming && <TeamNameSheet config={config} teamId={naming} onClose={() => setNaming(null)} onSaved={setConfig} />}
 
           {config.phase === "play" && !revealing && (
@@ -171,6 +186,19 @@ export default function Teams() {
           {isHost && config.phase === "play" && (
             <p className="small muted" style={{ textAlign: "center" }}>Move people or rename teams from the host screen (/host).</p>
           )}
+        </>
+      )}
+
+      {isHost && config.phase !== "play" && !revealing && (
+        <>
+          <h2>🙋 Who&apos;s here ({here})</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Green = in the draw. People tap “I&apos;m here” themselves. Phone dead? Tap their name.</p>
+          <div className="pickgrid">
+            {[...config.players].filter((p) => !p.teamId && !p.birthday).sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
+              <button key={p.id} className="pickbtn" disabled={busy} style={p.here ? { background: "var(--green)", color: "#052e16" } : undefined}
+                onClick={() => act("setHere", { playerId: p.id, here: !p.here })}>{p.here ? "✓ " : ""}{p.name}</button>
+            ))}
+          </div>
         </>
       )}
     </>

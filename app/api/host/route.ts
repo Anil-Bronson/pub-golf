@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import {
-  Config, Hole, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, snakeOrder, undrafted,
+  Config, Hole, LAST_CALL_MS, checkTeamName, currentPicker, drawCaptains, makeTeams, randomFill, slug, smallestTeam, snakeOrder, undrafted,
 } from "@/lib/game";
 import { KNOWN_SPOTS, normAddress } from "@/lib/places";
-import { clearCells, clearEntries, clearGuesses, getGuesses, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
+import { clearCells, clearCheckins, setCheckin, clearEntries, clearGuesses, getGuesses, clearHazardDraw, clearTeamNames, getBroadcast, saveBroadcast, getConfig, getGate, saveConfig, saveGate, setTeamName } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +36,6 @@ function apply(c: Config, b: Body): Config | string {
   switch (b.action) {
     case "login":
       return c;
-    case "setHere":
-      return setPlayer((p) => ({ ...p, here: !!b.here }));
     case "setNA":
       return setPlayer((p) => ({ ...p, na: !!b.na }));
     case "addPlayer": {
@@ -48,10 +46,7 @@ function apply(c: Config, b: Body): Config | string {
       for (let n = 2; c.players.some((p) => p.id === id); n++) id = `${base}-${n}`;
       let teamId = typeof b.teamId === "string" && c.teams.some((t) => t.id === b.teamId) ? b.teamId : null;
       // Mid-game arrivals go straight onto the smallest team so a captain can score them right away.
-      if (!teamId && c.phase === "play" && c.teams.length) {
-        const size = (tid: string) => c.players.filter((p) => p.here && p.teamId === tid).length;
-        teamId = [...c.teams].sort((x, y) => size(x.id) - size(y.id))[0].id;
-      }
+      if (!teamId && c.phase === "play") teamId = smallestTeam(c);
       return { ...c, players: [...c.players, { id, name, here: true, na: false, teamId }] };
     }
     case "removePlayer":
@@ -61,13 +56,22 @@ function apply(c: Config, b: Body): Config | string {
       return { ...c, hazardMode: b.mode === "deck" ? "deck" : "fixed" };
     case "setTeamCount":
       return { ...c, teamCount: Math.max(2, Math.min(10, Number(b.n) || 6)) };
+    case "joinSmallest": {
+      const team = smallestTeam(c);
+      if (!team) return "Draw captains first";
+      if (c.players.find((p) => p.id === pid)?.teamId) return "Already on a team";
+      return setPlayer((p) => ({ ...p, teamId: team }));
+    }
     case "drawCaptains": {
+      const n = c.players.filter((p) => p.here).length;
+      if (n < c.teamCount) return `Only ${n} ${n === 1 ? "person is" : "people are"} here. Not enough for ${c.teamCount} teams yet.`;
       const caps = drawCaptains(c.players, c.teamCount, Math.random);
       const next = makeTeams(c, caps, Math.random);
       return { ...next, phase: "captains", drawId: c.drawId + 1, draftOrder: [], picks: [] };
     }
     case "startDraft": {
       if (!c.teams.length) return "Draw captains first";
+      if (!undrafted(c).length) return "Nobody left to pick. Mark who's here first.";
       const caps = c.teams.map((t) => t.captainId);
       return { ...c, phase: "draft", draftOrder: snakeOrder(caps, undrafted(c).length + c.teams.length * 2), picks: [] };
     }
@@ -77,6 +81,7 @@ function apply(c: Config, b: Body): Config | string {
       const team = c.teams.find((t) => t.captainId === picker)!;
       const target = c.players.find((p) => p.id === pid);
       if (!target || target.teamId) return "Already picked";
+      if (!target.here) return "They haven't checked in yet";
       const next = { ...setPlayer((p) => ({ ...p, teamId: team.id })), picks: [...c.picks, pid] };
       return undrafted(next).length ? next : { ...next, phase: "play" };
     }
@@ -177,12 +182,16 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body?.action) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
-  if (body.action === "setNow" || body.action === "announce" || body.action === "clearAnnouncement") {
+  if (body.action === "setNow" || body.action === "announce" || body.action === "clearAnnouncement" || body.action === "lastCall" || body.action === "cancelLastCall") {
     const b = await getBroadcast();
     const holes = (await getConfig()).holes;
     const next =
       body.action === "setNow"
-        ? { ...b, nowHoleId: holes.some((h) => h.id === body.holeId) ? String(body.holeId) : null }
+        ? { ...b, lastCall: null, nowHoleId: holes.some((h) => h.id === body.holeId) ? String(body.holeId) : null }
+        : body.action === "lastCall"
+          ? { ...b, lastCall: b.lastCall && b.lastCall > Date.now() ? b.lastCall : Date.now() + LAST_CALL_MS }
+        : body.action === "cancelLastCall"
+          ? { ...b, lastCall: null }
         : body.action === "announce"
           ? { ...b, message: String(body.message ?? "").trim().slice(0, 140), msgId: b.msgId + 1 }
           : { ...b, message: "" };
@@ -216,6 +225,14 @@ export async function POST(req: Request) {
     await Promise.all([clearEntries(), clearGuesses()]);
     return NextResponse.json({ ok: true });
   }
+  if (body.action === "setHere") {
+    await setCheckin(String(body.playerId), !!body.here);
+    return NextResponse.json({ ok: true, config: await getConfig() });
+  }
+  if (body.action === "clearCheckins") {
+    await clearCheckins();
+    return NextResponse.json({ ok: true, config: await getConfig() });
+  }
   if (body.action === "resetScores") {
     await clearCells();
     return NextResponse.json({ ok: true });
@@ -244,7 +261,11 @@ export async function POST(req: Request) {
   const next = apply(config, body);
   if (typeof next === "string") return NextResponse.json({ error: next }, { status: 400 });
   if (next !== config) await saveConfig(next);
+  // Someone the host adds on the day is here; a removed name must not leave a mark behind.
+  const added = body.action === "addPlayer" ? next.players.find((p) => !config.players.some((x) => x.id === p.id)) : null;
+  if (added) await setCheckin(added.id, true);
+  if (body.action === "removePlayer") await setCheckin(String(body.playerId), null);
   // New teams reuse ids t1..tN, so names and drawn hazard cards from the old teams must go.
   if (body.action === "drawCaptains" || body.action === "resetTeams") await Promise.all([clearTeamNames(), clearHazardDraw(null)]);
-  return NextResponse.json({ ok: true, config: next });
+  return NextResponse.json({ ok: true, config: await getConfig() });
 }

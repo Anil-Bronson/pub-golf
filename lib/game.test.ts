@@ -176,3 +176,29 @@ describe("DNF, early penalties and opening hole", () => {
     expect(startHole(left, { "kate:h8": cell(1) }, "t1", "h8")).toBe(7);
   });
 });
+
+import { currentPicker as cp, makeTeams as mt, rankOf, withCheckins } from "./game";
+describe("check-ins", () => {
+  const none = seedConfig();
+  const ids = (c: typeof none) => c.players.filter((p) => p.here).map((p) => p.id);
+  it("only people who checked in are here, plus the birthday captain", () => {
+    expect(ids(withCheckins(none, {}))).toEqual(["anil-bronson"]);
+    expect(ids(withCheckins(none, { kate: "1", lucy: 1, sally: "0" })).sort()).toEqual(["anil-bronson", "kate", "lucy"]);
+  });
+  it("people on a team count as here unless marked away", () => {
+    const c = { ...none, players: none.players.map((p) => (["kate", "lucy"].includes(p.id) ? { ...p, teamId: "t1" } : p)) };
+    expect(ids(withCheckins(c, { lucy: "0" })).sort()).toEqual(["anil-bronson", "kate"]);
+  });
+  it("the draft never runs out of turns when people check in late", () => {
+    const c = { ...mt(withCheckins(none, { kate: "1", lucy: "1" }), ["anil-bronson", "kate"], () => 0), phase: "draft" as const, draftOrder: [] };
+    expect(cp(c)).toBe("anil-bronson");
+    expect(cp({ ...c, picks: Array(9).fill("x") })).toBe("kate"); // snake: A K K A A K K A A K
+  });
+  it("ranks ties together and skips people without a score", () => {
+    const cell = (sips: number) => ({ sips, pen: {}, bon: {}, mull: false });
+    const totals = pt(none, { "kate:h1": cell(5), "lucy:h1": cell(5), "sally:h1": cell(7) });
+    expect(rankOf(totals, "lucy")).toEqual({ rank: 1, of: 3 });
+    expect(rankOf(totals, "sally")).toEqual({ rank: 3, of: 3 });
+    expect(rankOf(totals, "nora")).toBeNull();
+  });
+});
