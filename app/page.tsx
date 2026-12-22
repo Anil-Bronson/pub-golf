@@ -3,11 +3,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BONUSES, Cell, Config, Hole, ONCE_BONUSES, PENALTIES, Player, bonusUsedElsewhere, cellKey, emptyCell, fmtToPar, holeScore, holeTotals,
-  isPlayed, mulliganAllowance, mulligansUsed, startHole,
+  isPlayed, mulliganAllowance, mulligansUsed, startHole, teamStandings,
 } from "@/lib/game";
 import { getHostPin, useGame } from "@/components/useGame";
+import { Masthead, Pennant } from "@/components/Brand";
 import CheckIn from "@/components/CheckIn";
+import Icon from "@/components/Icon";
 import MyNight from "@/components/MyNight";
+import { HoleCard, Plate, shortName, toneOf } from "@/components/Scorecard";
 import TeamNameSheet from "@/components/TeamNameSheet";
 import { HAZARD_DECK } from "@/lib/hazards";
 
@@ -245,12 +248,12 @@ export default function ScorePage() {
   if (!config.teams.length)
     return (
       <>
-        <Header />
-        <div style={{ marginBottom: 12 }}><CheckIn me={me} /></div>
-        <div className="card stack">
-          <p style={{ margin: 0 }}>Teams haven&apos;t been picked yet. Captains get drawn at the opener 🎲</p>
-          <Link className="btn big primary" href="/teams">Watch the captain draw</Link>
-          <Link className="btn big" href="/course">See the course</Link>
+        <Masthead />
+        <CheckIn me={me} />
+        <div className="stack mt-l">
+          <p className="flush">Teams haven&apos;t been picked yet. Captains get drawn at the opener.</p>
+          <Link className="btn big" href="/teams"><Icon name="dice" /> Watch the captain draw</Link>
+          <Link className="btn big" href="/course"><Icon name="map" /> See the course</Link>
         </div>
       </>
     );
@@ -260,103 +263,111 @@ export default function ScorePage() {
   if (!team)
     return (
       <>
-        <Header />
-        <h2>Host: which team are you scoring?</h2>
+        <h1>Which team are you scoring?</h1>
+        <p className="sub">Only you (host) can switch teams. Captains are locked to their own.</p>
         {config.teams.map((t) => {
           const cap = config.players.find((p) => p.id === t.captainId);
           const n = config.players.filter((p) => p.teamId === t.id).length;
           return (
-            <button key={t.id} className="btn big" style={{ marginTop: 10, justifyContent: "space-between" }} onClick={() => chooseTeam(t.id)}>
-              <span style={{ textAlign: "left" }}>
+            <button key={t.id} className="btn big between" style={{ marginTop: 8 }} onClick={() => chooseTeam(t.id)}>
+              <Pennant teamId={t.id} />
+              <span className="grow">
                 {t.name}
-                <div className="small muted">Captain {cap?.name} · {n} players</div>
+                <br /><span className="small muted">Captain {cap?.name.split(" ")[0]}, {n} players</span>
               </span>
-              <span>›</span>
+              <Icon name="chevron" />
             </button>
           );
         })}
-        <p className="small muted" style={{ marginTop: 16 }}>Only you (host) can switch teams. Captains are locked to their own.</p>
       </>
     );
 
   const hi = Math.min(holeIdx ?? 0, config.holes.length - 1);
   const hole = config.holes[hi];
-  const capName = config.players.find((p) => p.id === team.captainId)?.name;
+  const table = teamStandings(config, cells);
+  const place = table.findIndex((s) => s.team.id === team.id);
+  const here = members.filter((m) => m.here);
+  const scored = here.filter((m) => isPlayed(cells[cellKey(m.id, hole.id)])).length;
 
   return (
     <>
-      <div className="spread">
+      <div className="teamline">
+        <Pennant teamId={team.id} size={44} />
         <div className="grow">
-          <div className="small muted">Scoring for</div>
-          <div style={{ fontWeight: 800, fontSize: 20 }}>{team.name}</div>
-          <button className="rename" onClick={() => setNaming(true)}>✏️ Rename team</button>
+          <div className="name">{team.name}</div>
+          <div className="muted">{table[place]?.playing ? `${ordinal(place + 1)} of ${table.length}` : "Not started"}</div>
         </div>
-        {isHost && <button className="btn ghost small" style={{ minHeight: 40 }} onClick={() => chooseTeam(null)}>Switch</button>}
+        <Plate toPar={table[place]?.playing ? table[place].avgToPar : null} />
+      </div>
+      <div className="row" style={{ gap: 22 }}>
+        <button className="textbtn" onClick={() => setNaming(true)}><Icon name="pencil" size={18} /> Rename</button>
+        {isHost && <button className="textbtn" onClick={() => chooseTeam(null)}><Icon name="teams" size={18} /> Switch team</button>}
       </div>
 
-      {offline && <div className="banner err" style={{ marginTop: 10 }}>No signal — scores are kept and will send when you&apos;re back online.</div>}
-      {error && <div className="banner err" style={{ marginTop: 10 }}>{error}</div>}
+      {offline && <div className="banner err mt">No signal. Scores are kept and will send when you&apos;re back online.</div>}
+      {error && <div className="banner err mt">{error}</div>}
 
-      <div className="holes" style={{ marginTop: 12 }}>
+      <div className="holes" aria-label="Holes">
         {config.holes.map((h, i) => (
-          <button key={h.id} className={`hchip ${i === hi ? "on" : ""} ${holeDone(h) ? "done" : ""}`} onClick={() => setHoleIdx(i)}>
+          <button key={h.id} aria-label={`Hole ${i + 1}${holeDone(h) ? ", scored" : ""}`} className={`hchip ${i === hi ? "on" : ""} ${holeDone(h) ? "done" : ""} ${h.id === nowId ? "here" : ""}`} onClick={() => setHoleIdx(i)}>
             {i + 1}
+            <i>{holeDone(h) && <Icon name="check" size={14} />}</i>
           </button>
         ))}
       </div>
 
-      <div className="holecard">
-        <div className="spread">
-          <span className="small muted">HOLE {hi + 1} of {config.holes.length}</span>
-          <span className="pill par">PAR {hole.par}</span>
-        </div>
-        <div className="name">{hole.name}</div>
-        <div style={{ marginTop: 4 }}>🍺 {hole.drink} <span className="muted">· NA: {hole.na}</span></div>
-        {config.hazardMode === "deck" ? (
-          <HazardDraw teamId={team.id} holeId={hole.id} drawn={state.hazards[`${team.id}:${hole.id}`]} onDrawn={(key, card) => setState((s) => (s ? { ...s, hazards: { ...s.hazards, [key]: card } } : s))} />
-        ) : (
-          hole.hazard && <div className="hazard">⚠️ {hole.hazard}</div>
+      <HoleCard n={hi + 1} hole={hole} status={hole.id === nowId ? "now" : undefined} hazard={config.hazardMode === "deck" ? undefined : hole.hazard}>
+        {config.hazardMode === "deck" && (
+          <HazardDraw key={hole.id} teamId={team.id} holeId={hole.id} drawn={state.hazards[`${team.id}:${hole.id}`]} onDrawn={(key, card) => setState((s) => (s ? { ...s, hazards: { ...s.hazards, [key]: card } } : s))} />
         )}
+      </HoleCard>
+
+      <div className="spread" style={{ marginTop: 18 }}>
+        <span className="strong">Count their sips</span>
+        <span className={scored === here.length && scored > 0 ? "under" : "muted"}>{scored} of {here.length} scored</span>
+      </div>
+      <div className="players">
+        {members.map((p) => (
+          <PlayerRow
+            key={p.id}
+            p={p}
+            hole={hole}
+            cell={cells[cellKey(p.id, hole.id)]}
+            isCaptain={p.id === team.captainId}
+            mullLeft={mulliganAllowance(p, state.entries[p.id]) - mulligansUsed(config, cells, p.id, hole.id)}
+            total={totalFor(config, cells, p.id)}
+            usedElsewhere={ONCE_BONUSES.filter((id) => bonusUsedElsewhere(config, cells, p.id, hole.id, id))}
+            update={(fn, label) => update(p, hole, fn, label)}
+          />
+        ))}
       </div>
 
-      {members.map((p) => (
-        <PlayerRow
-          key={p.id}
-          p={p}
-          hole={hole}
-          cell={cells[cellKey(p.id, hole.id)]}
-          isCaptain={p.id === team.captainId}
-          mullLeft={mulliganAllowance(p, state.entries[p.id]) - mulligansUsed(config, cells, p.id, hole.id)}
-          total={totalFor(config, cells, p.id)}
-          usedElsewhere={ONCE_BONUSES.filter((id) => bonusUsedElsewhere(config, cells, p.id, hole.id, id))}
-          update={(fn, label) => update(p, hole, fn, label)}
-        />
-      ))}
-
-      <div style={{ marginTop: 16 }}>
+      <div className="mt-l">
         {hi < config.holes.length - 1 ? (
-          <button className="btn big primary" onClick={() => { setHoleIdx(hi + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-            Scores for hole {hi + 2} → {config.holes[hi + 1].name.split(" — ")[0]}
+          <button className="btn big between" onClick={() => { setHoleIdx(hi + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <span>Scores for hole {hi + 2}<br /><span className="small muted">{shortName(config.holes[hi + 1].name)}</span></span>
+            <Icon name="arrow" />
           </button>
         ) : (
-          <Link className="btn big gold" href="/awards">🏅 Awards &amp; podium</Link>
+          <Link className="btn big gold" href="/awards"><Icon name="trophy" /> Awards and podium</Link>
         )}
       </div>
-      <p className="small muted" style={{ textAlign: "center" }}>Captain: {capName} · scores save automatically</p>
 
       {naming && <TeamNameSheet config={config} teamId={team.id} onClose={() => setNaming(false)} onSaved={setConfig} />}
 
       <div className="savebar">
         <div>
-          <span>{saving > 0 || Object.keys(pending.current).length ? "Saving…" : "Saved ✓"}</span>
+          <span className="nowrap">{saving > 0 || Object.keys(pending.current).length ? "Saving…" : "Saved"}</span>
           <button onClick={doUndo} disabled={!undo.length}>
-            ↶ Undo{undo.length ? ` ${undo[undo.length - 1].label}` : ""}
+            <Icon name="undo" size={20} /> <span>Undo{undo.length ? ` ${undo[undo.length - 1].label}` : ""}</span>
           </button>
         </div>
       </div>
     </>
   );
 }
+
+const ordinal = (n: number) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th");
 
 function totalFor(config: Config, cells: Record<string, Cell>, playerId: string) {
   let s = 0, par = 0, played = 0;
@@ -393,21 +404,12 @@ function HazardDraw({ teamId, holeId, drawn, onDrawn }: {
       setSpin(null);
     }
   };
-  if (spin) return <div className="hazard" style={{ opacity: 0.8 }}>🃏 {spin}</div>;
-  if (drawn) return <div className="hazard pop">🃏 <b>Hazard:</b> {drawn}</div>;
+  if (spin) return <div className="muted">{spin}</div>;
+  if (drawn) return <div className="pop"><b>Your hazard:</b> {drawn}</div>;
   return (
     <>
-      <button className="btn gold" style={{ width: "100%", marginTop: 10 }} onClick={draw}>🃏 Draw your hazard</button>
-      {err && <div className="banner err" style={{ marginTop: 8 }}>{err}</div>}
-    </>
-  );
-}
-
-function Header() {
-  return (
-    <>
-      <h1>⛳ Anil&apos;s Birthday Pub Golf</h1>
-      <p className="sub">Lower Lonsdale · Sunday, Dec 27</p>
+      <button className="btn gold full" onClick={draw}><Icon name="cards" /> Draw your hazard</button>
+      {err && <div className="banner err mt">{err}</div>}
     </>
   );
 }
@@ -428,80 +430,81 @@ function PlayerRow(props: {
   const played = isPlayed(cell);
   const score = played ? holeScore(c, hole) : null;
   const extras = [
-    ...PENALTIES.filter((x) => c.pen[x.id]).map((x) => `${x.emoji}${c.pen[x.id]! > 1 ? "×" + c.pen[x.id] : ""}`),
-    ...BONUSES.filter((x) => c.bon[x.id]).map((x) => `${x.emoji}${c.bon[x.id]! > 1 ? "×" + c.bon[x.id] : ""}`),
-    ...(c.mull ? ["🎂 Mulligan"] : []),
+    ...PENALTIES.filter((x) => c.pen[x.id]).map((x) => ({ id: x.id as string, n: c.pen[x.id]!, label: x.label as string })),
+    ...BONUSES.filter((x) => c.bon[x.id]).map((x) => ({ id: x.id as string, n: c.bon[x.id]!, label: x.label as string })),
+    ...(c.mull ? [{ id: "mull", n: 1, label: "Mulligan" }] : []),
   ];
+  const first = p.name.split(" ")[0];
 
   return (
     <div className={`prow ${played ? "scored" : ""}`}>
       <div className="spread">
         <div className="grow">
-          <div className="pname">{p.name.split(" ")[0]} {p.birthday && "🎂"}</div>
-          <div className="row small" style={{ gap: 6, marginTop: 2, flexWrap: "wrap" }}>
-            {isCaptain && <span className="pill cap">CAPTAIN</span>}
-            {p.na && <span className="pill na">NA · {hole.na}</span>}
-            <span className="muted">Total {total.strokes} ({fmtToPar(total.toPar)})</span>
+          <div className="pname">{first}</div>
+          <div className="pmeta">
+            {isCaptain && <span className="cap">Captain</span>}
+            {p.na && <span className="na">No alcohol</span>}
+            <span>Total {total.strokes} ({fmtToPar(total.toPar)})</span>
           </div>
         </div>
         <div className="stepper">
-          <button className="step" aria-label="minus sip" onClick={() => c.sips > 0 && update((x) => ({ ...x, sips: x.sips - 1 }), "−1 sip")}>−</button>
-          <div className="count">{c.sips}</div>
-          <button className="step plus" aria-label="plus sip" onClick={() => update((x) => ({ ...x, sips: x.sips + 1 }), "+1 sip")}>+</button>
+          <button className="step" aria-label={`One sip less for ${first}`} disabled={!c.sips} onClick={() => c.sips > 0 && update((x) => ({ ...x, sips: Math.max(0, x.sips - 1) }), "−1 sip")}><Icon name="minus" size={28} /></button>
+          <div className="count" aria-label={`${c.sips} sips`}>{c.sips}</div>
+          <button className="step plus" aria-label={`One sip more for ${first}`} onClick={() => update((x) => ({ ...x, sips: x.sips + 1 }), "+1 sip")}><Icon name="plus" size={30} /></button>
         </div>
       </div>
 
       <div className="spread">
-        <button className="more" onClick={() => setOpen((o) => !o)}>
-          {open ? "Hide ▴" : "Penalties · bonuses · mulligan ▾"} {!open && extras.join(" ")}
+        <button className="more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <Icon name={open ? "minus" : "plus"} size={18} />
+          {!open && extras.length ? (
+            <span className="tags">{extras.map((x) => <span key={x.id} className="tag" title={x.label}><Icon name={x.id} size={20} />{x.n > 1 ? `×${x.n}` : ""}</span>)}</span>
+          ) : (
+            <span>Penalties &amp; bonuses</span>
+          )}
         </button>
-        {score === null && extras.length > 0 && (
-          <span className="small muted" style={{ paddingTop: 8 }}>{fmtToPar(holeTotals(c, hole).strokes)} so far</span>
-        )}
-        {score !== null && (
-          <span className="small" style={{ fontWeight: 800, paddingTop: 8 }}>
-            Hole: {score} <span className={score - hole.par < 0 ? "under" : score - hole.par > 0 ? "over" : ""}>({fmtToPar(score - hole.par)})</span>
-          </span>
+        {score !== null ? (
+          <span className="holesum">Hole {score} <span className={toneOf(score - hole.par)}>({fmtToPar(score - hole.par)})</span></span>
+        ) : (
+          extras.length > 0 && <span className="muted nowrap">{fmtToPar(holeTotals(c, hole).strokes)} so far</span>
         )}
       </div>
 
       {open && (
-        <>
-          <div className="small muted" style={{ marginTop: 8 }}>Penalties — tap again to stack. Mistake? Hit Undo.</div>
+        <div className="extras">
+          <span className="lbl">Penalties. Tap again to add another.</span>
           <div className="chips">
             {PENALTIES.map((x) => {
               const n = c.pen[x.id] ?? 0;
               return (
-                <button key={x.id} className={`chip pen ${n ? "on" : ""}`} onClick={() => update((y) => ({ ...y, pen: { ...y.pen, [x.id]: n + 1 } }), `${x.label} +${x.v}`)}>
-                  {x.emoji} {x.label} +{x.v}{n > 1 ? ` ×${n}` : ""}
+                <button key={x.id} className={`chip pen ${n ? "on" : ""}`} onClick={() => update((y) => ({ ...y, pen: { ...y.pen, [x.id]: (y.pen[x.id] ?? 0) + 1 } }), `${x.label} +${x.v}`)}>
+                  <Icon name={x.id} /> {x.label}{n > 1 ? ` ×${n}` : ""} <span className="v">+{x.v}</span>
                 </button>
               );
             })}
           </div>
-          <div className="small muted" style={{ marginTop: 10 }}>Bonuses</div>
+          <span className="lbl">Bonuses</span>
           <div className="chips">
             {BONUSES.map((x) => {
               const n = c.bon[x.id] ?? 0;
               return (
-                <button key={x.id} className={`chip bon ${n ? "on" : ""}`} disabled={!n && usedElsewhere.includes(x.id)} onClick={() => update((y) => ({ ...y, bon: { ...y.bon, [x.id]: n ? 0 : 1 } }), `${x.label} −${x.v}`)}>
-                  {x.emoji} {x.label} −{x.v}
+                <button key={x.id} className={`chip bon ${n ? "on" : ""} ${x.id === "outfit" ? "wide" : ""}`} disabled={!n && usedElsewhere.includes(x.id)} onClick={() => update((y) => ({ ...y, bon: { ...y.bon, [x.id]: n ? 0 : 1 } }), `${x.label} −${x.v}`)}>
+                  <Icon name={x.id} /> {x.label} <span className="v">−{x.v}</span>
                 </button>
               );
             })}
-          </div>
-          <div className="chips">
             <button
-              className={`chip mull ${c.mull ? "on" : ""}`}
+              className={`chip mull wide ${c.mull ? "on" : ""}`}
               disabled={!c.mull && mullLeft <= 0}
               onClick={() => update((y) => ({ ...y, mull: !y.mull }), c.mull ? "mulligan off" : "mulligan")}
             >
-              🎂 Birthday mulligan — score = par ({c.mull ? "ON" : `${Math.max(0, mullLeft)} left`})
+              <Icon name="mull" /> Mulligan: score par <span className="v">{c.mull ? "On" : `${Math.max(0, mullLeft)} left`}</span>
             </button>
-            {extras.length > 0 && (
-              <button className="chip" onClick={() => update((y) => ({ ...y, pen: {}, bon: {}, mull: false }), "cleared extras")}>✕ Clear extras</button>
-            )}
           </div>
-        </>
+          {extras.length > 0 && (
+            <button className="textbtn" onClick={() => update((y) => ({ ...y, pen: {}, bon: {}, mull: false }), "cleared extras")}><Icon name="x" size={18} /> Clear all of these</button>
+          )}
+        </div>
       )}
     </div>
   );

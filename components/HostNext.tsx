@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Broadcast } from "@/lib/game";
+import Icon from "./Icon";
+import { shortName as short } from "./Scorecard";
 import { getHostPin, hostCall, useGame } from "./useGame";
 
 /** After a press the button turns into "sent / undo" for this long, so a double tap can't skip a bar. */
@@ -26,7 +28,6 @@ export default function HostNext() {
   const nowId = state.broadcast.nowHoleId;
   const now = holes.findIndex((h) => h.id === nowId);
   const next = holes[now + 1]; // nothing started yet (-1) means hole 1
-  const short = (name = "") => name.split(" — ")[0];
 
   const send = async (action: string, body: Record<string, unknown>, done: () => void) => {
     if (busy) return;
@@ -54,31 +55,30 @@ export default function HostNext() {
   return (
     <div className="hostnext">
       {sent && at !== null && at >= 0 ? (
-        <div className="hostsent pop">
-          <span className="grow">✅ Everyone knows: hole {at + 1}, {short(holes[at].name)}</span>
+        <div className="hostrow sent">
+          <Icon name="check" size={28} />
+          <span className="grow">Everyone knows: hole {at + 1}, {short(holes[at].name)}</span>
           <button className="btn" disabled={busy} onClick={() => go(sent.from, true)}>Oops, undo</button>
         </div>
       ) : next ? (
-        <button className="btn big gold" disabled={busy} onClick={() => go(next.id)}>
-          <span>
-            {now < 0 ? "▶️ START: HOLE 1" : `NEXT HOLE ➜ ${now + 2}`}
-            <span className="hostsub">{short(next.name)} · tap on arrival</span>
-          </span>
+        <button className="ticket" disabled={busy} onClick={() => go(next.id)}>
+          <span className="grow"><b>{now < 0 ? "Start hole 1" : `Next hole: ${now + 2}`}</b><span>{short(next.name)}. Tap on arrival.</span></span>
+          <Icon name="arrow" size={34} />
         </button>
       ) : (
-        <div className="hostsent">🏁 Last hole! Nothing left to press.</div>
+        <div className="hostrow sent"><Icon name="flag" size={28} /><span className="grow">Last hole. Nothing left to press.</span></div>
       )}
       {now >= 0 && !sent && (
         running ? (
-          <div className="hostsent slim">
-            <span className="grow">⏰ Last call is on</span>
-            <button className="btn" disabled={busy} onClick={() => send("cancelLastCall", {}, () => {})}>Cancel</button>
+          <div className="hostrow mt">
+            <span>Last call is running</span>
+            <button className="btn compact" disabled={busy} onClick={() => send("cancelLastCall", {}, () => {})}>Cancel</button>
           </div>
         ) : (
-          <button className="btn slim" disabled={busy} onClick={() => send("lastCall", {}, () => {})}>⏰ Last call · 10 minutes</button>
+          <button className="btn compact full" style={{ marginTop: 8 }} disabled={busy} onClick={() => send("lastCall", {}, () => {})}><Icon name="clock" /> Last call, 10 minutes</button>
         )
       )}
-      {err && <div className="banner err" style={{ marginTop: 8 }}>{err}</div>}
+      {err && <div className="banner err mt">{err}</div>}
     </div>
   );
 }

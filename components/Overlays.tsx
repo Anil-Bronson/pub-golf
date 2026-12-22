@@ -3,7 +3,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { fmtToPar, teamStandings } from "@/lib/game";
 import HostNext from "./HostNext";
+import Icon, { type IconName } from "./Icon";
 import LastCall from "./LastCall";
+import { shortName } from "./Scorecard";
 import { useGame } from "./useGame";
 
 const buzz = (pattern: number[]) => {
@@ -20,10 +22,10 @@ export default function Overlays() {
   const { state } = useGame();
   const path = usePathname();
   const [seenMsg, setSeenMsg] = useState<number | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ icon: IconName; text: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const showToast = (text: string) => {
-    setToast(text);
+  const showToast = (icon: IconName, text: string) => {
+    setToast({ icon, text });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 5000);
   };
@@ -62,7 +64,7 @@ export default function Overlays() {
     const leader = s.length && (s.length === 1 || s[0].avgToPar < s[1].avgToPar) ? s[0] : null;
     const id = leader?.team.id ?? null;
     if (prevLeader.current !== undefined && id && id !== prevLeader.current) {
-      showToast(`📣 ${leader!.team.name} take the lead! (${fmtToPar(leader!.avgToPar)})`);
+      showToast("trophy", `${leader!.team.name} take the lead (${fmtToPar(leader!.avgToPar)})`);
       buzz([200, 80, 200, 80, 200]);
     }
     if (id || prevLeader.current === undefined) prevLeader.current = id;
@@ -74,7 +76,7 @@ export default function Overlays() {
     if (!state || nowId === undefined) return;
     const i = state.config.holes.findIndex((h) => h.id === nowId);
     if (prevNow.current !== undefined && nowId !== prevNow.current && i >= 0) {
-      showToast(`📍 Hole ${i + 1}: ${state.config.holes[i].name.split(" — ")[0]}`);
+      showToast("pin", `Hole ${i + 1}: ${state.config.holes[i].name.split(" — ")[0]}`);
       buzz([120, 60, 120]);
     }
     prevNow.current = nowId;
@@ -87,7 +89,7 @@ export default function Overlays() {
   useEffect(() => {
     if (lastCall === undefined) return;
     if (prevCall.current !== undefined && lastCall && lastCall !== prevCall.current) {
-      showToast("⏰ Last call! 10 minutes");
+      showToast("clock", "Last call! 10 minutes");
       buzz([300, 100, 300, 100, 300]);
     }
     prevCall.current = lastCall;
@@ -108,30 +110,28 @@ export default function Overlays() {
       {(now || showMsg || b.lastCall) && (
         <div className="bcast">
           {showMsg && (
-            <div className="bmsg pop" onClick={dismiss}>
-              <span>📢 {b.message}</span>
-              <span className="small" style={{ opacity: 0.7 }}>tap ✕</span>
-            </div>
+            <button className="strip msg" onClick={dismiss}>
+              <span className="row"><Icon name="megaphone" /> {b.message}</span>
+              <Icon name="x" size={20} />
+            </button>
           )}
           {now && (
-            <a className="bnow" href={mapsUrl(now.name, now.address)} target="_blank" rel="noreferrer">
-              <span>📍 <b>NOW · Hole {nowIdx}:</b> {now.name.split(" — ")[0]}</span>
-              <span className="small" style={{ whiteSpace: "nowrap" }}>Maps ›</span>
+            <a className="strip" href={mapsUrl(now.name, now.address)} target="_blank" rel="noreferrer">
+              <span><span className="here">Now, hole {nowIdx}:</span> {shortName(now.name)}</span>
+              <span className="row nowrap" style={{ gap: 4 }}><Icon name="pin" size={18} /> Maps</span>
             </a>
           )}
-          {b.lastCall && <LastCall until={b.lastCall} next={state.config.holes[nowIdx]?.name.split(" — ")[0]} />}
+          {b.lastCall && <LastCall until={b.lastCall} next={state.config.holes[nowIdx] && shortName(state.config.holes[nowIdx].name)} />}
         </div>
       )}
       <HostNext />
       {a2hs && path === "/" && (
-        <div className="bcast" style={{ position: "static" }}>
-          <div className="bnow" onClick={() => { localStorage.setItem("pg-a2hs", "1"); setA2hs(false); }}>
-            <span>📲 Tip: Share → <b>Add to Home Screen</b> so it opens like an app</span>
-            <span className="small">✕</span>
-          </div>
-        </div>
+        <button className="strip tip" onClick={() => { localStorage.setItem("pg-a2hs", "1"); setA2hs(false); }}>
+          <span>Tip: Share, then <b>Add to Home Screen</b></span>
+          <Icon name="x" size={20} />
+        </button>
       )}
-      {toast && <div className="toast pop" onClick={() => setToast(null)}>{toast}</div>}
+      {toast && <div className="toast pop" role="status" onClick={() => setToast(null)}><Icon name={toast.icon} size={26} /> {toast.text}</div>}
     </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Icon from "./Icon";
 import { useGame } from "./useGame";
 
 /** One big "I'm here" button. Only people who tap it (or whom the host adds) go in the team draw. */
@@ -31,16 +32,16 @@ export default function CheckIn({ me }: { me: string | null }) {
   return (
     <div className="stack">
       {p.here ? (
-        <div className="hostsent">
-          <span className="grow">✅ You&apos;re in for the team draw</span>
-          {!p.birthday && <button className="btn ghost small" disabled={busy} onClick={() => mark(false)}>Not here yet</button>}
+        <div className="hostrow sent">
+          <Icon name="check" size={28} />
+          <span className="grow">You&apos;re in for the team draw</span>
+          {!p.birthday && <button className="btn ghost compact" disabled={busy} onClick={() => mark(false)}>Not here yet</button>}
         </div>
       ) : (
-        <>
-          <button className="btn big gold checkin" disabled={busy} onClick={() => mark(true)}>
-            <span>🙋 I&apos;M HERE<span className="hostsub">Tap when you arrive, or you won&apos;t get a team</span></span>
-          </button>
-        </>
+        <button className="ticket" disabled={busy} onClick={() => mark(true)}>
+          <Icon name="hand" size={40} />
+          <span><b>I&apos;m here</b><span>Tap when you arrive, or you won&apos;t get a team</span></span>
+        </button>
       )}
       {err && <div className="banner err">Didn&apos;t send. Check your signal and tap again.</div>}
     </div>

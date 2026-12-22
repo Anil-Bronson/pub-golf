@@ -1,6 +1,8 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Logo, Masthead } from "./Brand";
+import Icon from "./Icon";
 import { useGame } from "./useGame";
 import { searchPlayers } from "@/lib/game";
 
@@ -130,76 +132,77 @@ function GateScreen({ onEnter, returning }: { onEnter: (id: string) => void; ret
   };
 
   return (
-    <main className="wrap" style={{ paddingBottom: 40 }}>
-      <h1>⛳ Anil&apos;s Birthday Pub Golf</h1>
-      <p className="sub">Lower Lonsdale · Sunday, Dec 27 · 🎂</p>
+    <main className="wrap bare">
+      <Masthead />
 
       {step === "name" && (
         <>
-          <h2 style={{ marginTop: 8 }}>Who are you?</h2>
+          <h2 style={{ marginTop: 0 }}>Who are you?</h2>
           <input className="text" placeholder="Search your name" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          {found.fuzzy && found.list.length > 0 && <p className="small muted" style={{ marginTop: 10 }}>Did you mean…</p>}
-          <div className="pickgrid" style={{ marginTop: 10 }}>
+          {found.fuzzy && found.list.length > 0 && <p className="muted mt">Did you mean…</p>}
+          <div className="pickgrid mt">
             {found.list.map((p) => (
               <button key={p.id} className="pickbtn" onClick={() => choose(p.id)}>{p.name}</button>
             ))}
           </div>
           {found.list.length === 0 && (
-            <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => setFilter("")}>No match. Show everyone</button>
+            <button className="btn ghost mt" onClick={() => setFilter("")}>No match. Show everyone</button>
           )}
-          <p className="small muted" style={{ marginTop: 14 }}>Not on the list? Find Anil and he&apos;ll add you.</p>
+          <p className="muted mt">Not on the list? Find Anil and he&apos;ll add you.</p>
         </>
       )}
 
       {step === "question" && chosen && (
         <>
-          <div className="card pop" style={{ marginTop: 8 }}>
-            <div className="small muted">Hey {chosen.name.split(" ")[0]} 👋 To get in, answer this about the birthday boy:</div>
-            <div style={{ fontSize: 22, fontWeight: 800, margin: "10px 0 14px" }}>{state.question.text}</div>
+          <div className="paper pop">
+            <div className="muted">Hey {chosen.name.split(" ")[0]}. To get in, answer this about the birthday boy.</div>
+            <h2 style={{ margin: "10px 0 14px", fontSize: 27 }}>{state.question.text}</h2>
             {state.question.choices.length ? (
-              <div className="stack">
+              <div>
                 {state.question.choices.map((c, i) => {
                   const out = wrong.includes(i);
                   return (
                     <button
                       key={i}
-                      className={`btn big choice ${out ? "out" : ""}`}
+                      className={`choice ${out ? "out" : ""}`}
                       disabled={busy || out}
                       onClick={() => submit(i)}
                     >
                       <span className="letter">{String.fromCharCode(65 + i)}</span>
-                      <span className="grow" style={{ textAlign: "left" }}>{c}</span>
-                      {out && <span>❌</span>}
+                      <span>{c}</span>
+                      {out && <Icon name="x" />}
                     </button>
                   );
                 })}
               </div>
             ) : (
               <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                <input className="text" autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" autoCapitalize="off" autoCorrect="off" />
-                <button className="btn big primary" style={{ marginTop: 10 }} disabled={busy || !answer.trim()}>
-                  {busy ? "Checking…" : "Tee off ⛳"}
+                <input className="text" style={{ color: "var(--cream)" }} autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer" autoCapitalize="off" autoCorrect="off" />
+                <button className="btn big primary mt" disabled={busy || !answer.trim()}>
+                  {busy ? "Checking…" : "Tee off"}
                 </button>
               </form>
             )}
-            <p className="small muted" style={{ marginBottom: 0 }}>Get it right on the first try → <b>bonus mulligan</b> 🎂</p>
+            <p className="muted" style={{ marginBottom: 0 }}>Right on the first try earns a <b>bonus mulligan</b>.</p>
           </div>
           {msg && (
-            <div className="banner err pop" style={{ marginTop: 10 }}>
-              {msg.text}
-              {msg.hint && <div style={{ marginTop: 4, fontWeight: 500 }}>💡 Hint: {msg.hint}</div>}
+            <div className="banner err pop mt" role="alert">
+              <div>
+                {msg.text}
+                {msg.hint && <div>Hint: {msg.hint}</div>}
+              </div>
             </div>
           )}
-          <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => { setStep("name"); setPick(null); setWrong([]); setMsg(null); }}>← That&apos;s not me</button>
+          <button className="btn ghost mt" onClick={() => { setStep("name"); setPick(null); setWrong([]); setMsg(null); }}><Icon name="back" size={20} /> That&apos;s not me</button>
         </>
       )}
 
       {step === "result" && chosen && (
-        <div className="card pop" style={{ textAlign: "center", marginTop: 8 }}>
-          <div style={{ fontSize: 64 }}>{bonus ? "🎉" : "✅"}</div>
-          <div style={{ fontSize: 24, fontWeight: 850 }}>{bonus ? "First try! Bonus mulligan earned" : `You're in, ${chosen.name.split(" ")[0]}!`}</div>
-          <p className="muted">{bonus ? "You've got an extra 🎂 mulligan for the round." : "Grab your tall boy. See you at hole 1."}</p>
-          <button className="btn big primary" onClick={enter}>Let&apos;s go →</button>
+        <div className="paper center pop">
+          <Logo size={88} />
+          <h2 style={{ margin: "8px 0", fontSize: 27 }}>{bonus ? "First try. Bonus mulligan earned." : `You're in, ${chosen.name.split(" ")[0]}`}</h2>
+          <p className="muted">{bonus ? "That's an extra mulligan for the round." : "Grab your tall boy. See you at hole 1."}</p>
+          <button className="btn big primary" onClick={enter}>Let&apos;s go</button>
         </div>
       )}
     </main>

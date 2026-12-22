@@ -6,6 +6,7 @@ const NAMES = [
   "Aidan", "Annabella Montagano", "Asia Batista-Wong", "Jayden Jordan", "Gaby", "Serina",
   "Gurcharn Hoonjan", "Nora", "James Ting", "Jadyn", "Savannah Bacchus", "Maxim S",
   "Trevor H", "Kate", "Lucy", "Lauren", "Sally", "Linda",
+  "Izzy", "Annika", "Evan",
 ];
 
 export const seedPlayers = (): Player[] =>

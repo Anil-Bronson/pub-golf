@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { fmtToPar, mulliganAllowance, mulligansUsed, playerTotals, rankOf } from "@/lib/game";
+import { Pennant } from "./Brand";
 import CheckIn from "./CheckIn";
+import Icon from "./Icon";
+import { HoleCard, RoundCard, shortName, toneOf } from "./Scorecard";
 import type { State } from "./useGame";
 
-const short = (n = "") => n.split(" — ")[0];
 const nth = (n: number) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th");
 
 /** Everything a non-captain needs, nothing to tap: their score, what to drink, the hazard, what's next. */
@@ -21,48 +23,56 @@ export default function MyNight({ state, me }: { state: State; me: string | null
   const now = config.holes.findIndex((h) => h.id === state.broadcast.nowHoleId);
   const hole = config.holes[now];
   const next = config.holes[now + 1];
-  const hazard = config.hazardMode === "deck" ? hole && team && state.hazards[`${team.id}:${hole.id}`] : hole?.hazard;
+  const deck = config.hazardMode === "deck";
+  const hazard = deck ? hole && team && (state.hazards[`${team.id}:${hole.id}`] ?? `${cap} hasn't drawn your hazard yet`) : hole?.hazard;
 
   return (
     <>
-      <h1>🌙 {p.name.split(" ")[0]}&apos;s night</h1>
-      <p className="sub">{team ? <>{team.name} · captain {cap}</> : "No team yet"}</p>
+      <div className="teamline" style={{ marginBottom: 16 }}>
+        {team && <Pennant teamId={team.id} size={44} />}
+        <div>
+          <h1>{p.name.split(" ")[0]}&apos;s night</h1>
+          <div className="muted">{team ? <>{team.name}, captain {cap}</> : "No team yet"}</div>
+        </div>
+      </div>
 
       {!team && (
-        <div className="stack" style={{ marginBottom: 12 }}>
+        <div className="stack" style={{ marginBottom: 14 }}>
           <CheckIn me={me} />
           {p.here && config.phase === "play" && <div className="banner">Teams are already set. Find Anil and he&apos;ll put you on one.</div>}
         </div>
       )}
 
       {team && (
-        <div className="card statrow">
-          <div><b className={mine.toPar < 0 ? "under" : mine.toPar > 0 ? "over" : ""}>{mine.started ? fmtToPar(mine.toPar) : "–"}</b><span>{mine.started ? `${mine.strokes} strokes` : "no score yet"}</span></div>
+        <div className="stats">
+          <div><b className={toneOf(mine.toPar)}>{mine.started ? fmtToPar(mine.toPar) : "–"}</b><span>{mine.started ? `${mine.strokes} strokes` : "no score yet"}</span></div>
           <div><b>{rank ? nth(rank.rank) : "–"}</b><span>{rank ? `of ${rank.of}` : "place"}</span></div>
           <div><b>{mulls}</b><span>mulligan{mulls === 1 ? "" : "s"} left</span></div>
         </div>
       )}
 
       {hole && (
-        <div className="holecard" style={{ marginTop: 10 }}>
-          <div className="spread">
-            <span className="small muted">NOW · HOLE {now + 1} of {config.holes.length}</span>
-            <span className="pill par">PAR {hole.par}</span>
-          </div>
-          <div className="name">{short(hole.name)}</div>
-          <div style={{ marginTop: 6, fontSize: 20, fontWeight: 750 }}>{p.na ? `🧃 ${hole.na}` : `🍺 ${hole.drink}`}</div>
-          {hazard ? <div className="hazard">⚠️ {hazard}</div> : config.hazardMode === "deck" && team && <div className="hazard">🃏 {cap} hasn&apos;t drawn your hazard yet</div>}
-          {team && <div className="small muted" style={{ marginTop: 10 }}>Finish in {hole.par} sips or less, then tell <b>{cap}</b> your number.</div>}
-        </div>
+        <HoleCard n={now + 1} hole={hole} status="now" only={p.na ? "na" : "drink"} hazard={hazard}>
+          {team && <>Finish in {hole.par} {hole.par === 1 ? "sip" : "sips or less"}, then tell <b>{cap}</b> your number.</>}
+        </HoleCard>
       )}
 
       {next && (
-        <Link href="/course" className="card spread" style={{ marginTop: 10, textDecoration: "none", color: "inherit" }}>
-          <span><span className="small muted">{now < 0 ? "First up" : "Next up"}</span><br /><b>{short(next.name)}</b></span>
-          <span className="small" style={{ color: "var(--green)", fontWeight: 700 }}>Map ›</span>
+        <Link href="/course" className="btn between full mt">
+          <span><span className="lbl">{now < 0 ? "First up" : "Next up"}</span><br />{shortName(next.name)}</span>
+          <Icon name="map" />
         </Link>
       )}
-      {hole && !next && mine.started && <Link href="/receipt" className="btn big gold" style={{ marginTop: 10 }}>🧾 Get your receipt</Link>}
+
+      {mine.started && (
+        <>
+          <h2>Your card</h2>
+          <RoundCard config={config} cells={cells} playerId={p.id} />
+        </>
+      )}
+      {hole && !next && mine.started && (
+        <Link href="/receipt" className="ticket mt"><Icon name="receipt" size={30} /><span><b>Get your receipt</b><span>The damage, itemised</span></span></Link>
+      )}
     </>
   );
 }

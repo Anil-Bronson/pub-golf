@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { computeAwards, podium, winnerText } from "@/lib/awards";
-import { fmtToPar } from "@/lib/game";
+import { Pennant } from "@/components/Brand";
 import Confetti from "@/components/Confetti";
+import Icon from "@/components/Icon";
+import { Plate } from "@/components/Scorecard";
 import { useGame } from "@/components/useGame";
 
 /** End-of-night ceremony: podium, then awards revealed one tap at a time. */
@@ -21,60 +23,59 @@ export default function Awards() {
     setBoom((b) => b + 1);
   };
   const order = [top[1], top[0], top[2]]; // 2nd, 1st, 3rd
-  const heights = [110, 150, 80];
-  const medals = ["🥈", "🥇", "🥉"];
+  const heights = [136, 184, 118];
 
   return (
     <>
       <Confetti fire={boom} />
-      <h1>🏅 Awards</h1>
-      <p className="sub">Live from the 19th hole. Scores so far, so it updates until the last sip.</p>
+      <h1>The prizegiving</h1>
+      <p className="sub">Live from the 19th hole. Counts every score until the last sip.</p>
 
       {!top.length ? (
-        <div className="card muted">No scores yet. Come back after a few holes.</div>
+        <div className="empty"><h3>No scores yet</h3><p className="flush">Come back after a few holes.</p></div>
       ) : shown === 0 ? (
-        <button className="btn big gold" onClick={next}>🥁 Reveal the podium</button>
+        <button className="ticket" onClick={next}><Icon name="trophy" size={40} /><span><b>Reveal the podium</b><span>Get everyone&apos;s attention first</span></span></button>
       ) : (
-        <div className="card pop" style={{ paddingTop: 20 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", alignItems: "end", gap: 8 }}>
-            {order.map((s, i) =>
-              s ? (
-                <div key={s.team.id} style={{ textAlign: "center" }}>
-                  <div style={{ fontSize: 34 }}>{medals[i]}</div>
-                  <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.2, minHeight: 36 }}>{s.team.name}</div>
-                  <div className="muted small">{fmtToPar(s.avgToPar)}</div>
-                  <div style={{ height: heights[i], marginTop: 6, borderRadius: "12px 12px 0 0", background: i === 1 ? "var(--gold)" : "var(--card2)", display: "grid", placeItems: "center", fontSize: 30, fontWeight: 900, color: i === 1 ? "#3b2500" : "var(--dim)" }}>
-                    {i === 1 ? 1 : i === 0 ? 2 : 3}
-                  </div>
+        <div className="podium pop">
+          {order.map((s, i) =>
+            s ? (
+              <div key={s.team.id} className={i === 1 ? "won" : ""}>
+                <Pennant teamId={s.team.id} size={i === 1 ? 52 : 36} />
+                <div className="tn">{s.team.name}</div>
+                <div className="block" style={{ height: heights[i] }}>
+                  {i === 1 ? 1 : i === 0 ? 2 : 3}
+                  <Plate toPar={s.avgToPar} />
                 </div>
-              ) : <div key={i} />,
-            )}
-          </div>
+              </div>
+            ) : <div key={i} />,
+          )}
         </div>
       )}
 
-      {awards.slice(0, Math.max(0, shown - 1)).map((a) => (
-        <div key={a.id} className="card pop row" style={{ alignItems: "flex-start" }}>
-          <span style={{ fontSize: 34 }}>{a.emoji}</span>
-          <div className="grow">
-            <div style={{ fontWeight: 850, fontSize: 18 }}>{a.title}</div>
-            <div className="small muted">{a.blurb}</div>
-            <div style={{ marginTop: 4, fontWeight: 700 }}>{winnerText(a.winners)} <span className="muted">· {a.value}</span></div>
-          </div>
+      {shown > 1 && (
+        <div className="ledger mt-l">
+          {awards.slice(0, shown - 1).map((a) => (
+            <div key={a.id} className="award pop">
+              <Icon name={a.id} size={34} />
+              <div>
+                <h3>{a.title}</h3>
+                <div className="muted small">{a.blurb}</div>
+                <div style={{ marginTop: 4 }}><b>{winnerText(a.winners)}</b> <span className="muted">{a.value}</span></div>
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
       {shown > 0 && shown < total && (
-        <button className="btn big primary" style={{ marginTop: 12 }} onClick={next}>
-          Next award ({shown}/{awards.length}) →
-        </button>
+        <>
+          <button className="btn big primary mt" onClick={next}>Next award ({shown} of {awards.length})</button>
+          <button className="btn ghost full mt" onClick={() => { setShown(total); setBoom((b) => b + 1); }}>Show all</button>
+        </>
       )}
-      {shown > 0 && shown < total && (
-        <button className="btn ghost" style={{ marginTop: 8, width: "100%" }} onClick={() => { setShown(total); setBoom((b) => b + 1); }}>Show all</button>
-      )}
-      {shown >= total && top.length > 0 && <p className="muted" style={{ textAlign: "center" }}>🎂 Happy birthday Anil! Get home safe. 🚕</p>}
-      <Link href="/receipt" className="btn big" style={{ marginTop: 12 }}>🧾 Get your receipt</Link>
-      <Link href="/board" className="btn ghost" style={{ marginTop: 12, width: "100%" }}>← Leaderboard</Link>
+      {shown >= total && top.length > 0 && <p className="center mt-l">Happy birthday Anil! Get home safe. 🎂</p>}
+      <Link href="/receipt" className="btn big mt"><Icon name="receipt" /> Get your receipt</Link>
+      <Link href="/board" className="btn ghost full mt"><Icon name="back" size={20} /> Leaderboard</Link>
     </>
   );
 }

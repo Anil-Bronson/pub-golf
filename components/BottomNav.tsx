@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Icon from "./Icon";
 import { getHostPin, useGame } from "./useGame";
 
 const TABS = [
-  { href: "/", label: "Score", icon: "⛳" },
-  { href: "/board", label: "Leaderboard", icon: "🏆" },
-  { href: "/teams", label: "Teams", icon: "🎲" },
-  { href: "/course", label: "Course", icon: "🗺️" },
+  { href: "/", label: "Score", icon: "flag" },
+  { href: "/board", label: "Leaderboard", icon: "trophy" },
+  { href: "/teams", label: "Teams", icon: "teams" },
+  { href: "/course", label: "Course", icon: "map" },
 ];
 
 export default function BottomNav() {
@@ -20,8 +21,8 @@ export default function BottomNav() {
   return (
     <nav className="tabs">
       {TABS.map((t) => (
-        <Link key={t.href} href={t.href} className={path === t.href ? "tab on" : "tab"}>
-          <span className="tab-icon">{t.href === "/" && !scores ? "🌙" : t.icon}</span>
+        <Link key={t.href} href={t.href} aria-current={path === t.href ? "page" : undefined} className={path === t.href ? "tab on" : "tab"}>
+          <Icon name={t.href === "/" && !scores ? "moon" : t.icon} size={26} />
           <span>{t.href === "/" && !scores ? "My Night" : t.label}</span>
         </Link>
       ))}

@@ -70,7 +70,7 @@ describe("teams", () => {
       c = { ...c, picks: [...c.picks, next.id], players: c.players.map((p) => (p.id === next.id ? { ...p, teamId: teamOf(picker) } : p)) };
     }
     expect(undrafted(c)).toHaveLength(0);
-    expect(guard).toBe(26);
+    expect(guard).toBe(c.players.length - c.teams.length); // everyone but the captains
   });
 });
 

@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Pub Golf",
     start_url: "/",
     display: "standalone",
-    background_color: "#0c1a12",
-    theme_color: "#0c1a12",
+    background_color: "#0a0f0c",
+    theme_color: "#0a0f0c",
     icons: [
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
       { src: "/apple-icon", sizes: "180x180", type: "image/png" },

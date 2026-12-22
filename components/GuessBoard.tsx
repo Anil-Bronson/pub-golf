@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Config } from "@/lib/game";
+import Icon from "./Icon";
 import { hostCall } from "./useGame";
 
 type Guess = { p: string; a: string; ok: boolean; t: number; q: string };
@@ -50,7 +51,7 @@ export default function GuessBoard({ config, question, choices }: { config: Conf
         <p className="muted" style={{ margin: 0 }}>Nobody has answered yet.</p>
       ) : (
         <>
-          <div className="small muted">First picks · {people.length} answered</div>
+          <div className="small muted">First picks, {people.length} answered</div>
           {options.map((opt, i) => {
             const n = first(opt);
             const right = current.some((g) => g.a === opt && g.ok);
@@ -59,7 +60,7 @@ export default function GuessBoard({ config, question, choices }: { config: Conf
                 <div className="spread small">
                   <span>
                     {choices.length ? <b>{String.fromCharCode(65 + i)}. </b> : null}
-                    {opt} {right && "✅"}
+                    {opt} {right && <b className="under">Right answer</b>}
                   </span>
                   <b>{n}</b>
                 </div>
@@ -73,13 +74,13 @@ export default function GuessBoard({ config, question, choices }: { config: Conf
             <div key={pid} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
               <div className="spread">
                 <b>{name(pid)}</b>
-                <span className="small muted">{gs[0].ok ? "🎉 first try" : `${gs.length} ${gs.length === 1 ? "try" : "tries"}`}</span>
+                <span className="small muted">{gs[0].ok ? "First try" : `${gs.length} ${gs.length === 1 ? "try" : "tries"}`}</span>
               </div>
               <div className="small" style={{ marginTop: 2 }}>
                 {gs.map((g, i) => (
                   <span key={i}>
-                    {i > 0 && <span className="muted"> → </span>}
-                    {g.ok ? "✅" : "❌"} {g.a}
+                    {i > 0 && <span className="muted">, then </span>}
+                    <span className={g.ok ? "under" : ""}>{g.a}</span>
                   </span>
                 ))}
               </div>
@@ -93,7 +94,7 @@ export default function GuessBoard({ config, question, choices }: { config: Conf
         </p>
       )}
       {older > 0 && <p className="small muted" style={{ marginBottom: 0 }}>+{older} guesses at an earlier version of the question (hidden).</p>}
-      <button className="btn ghost small" style={{ marginTop: 10 }} onClick={load}>↻ Refresh</button>
+      <button className="btn ghost compact mt" onClick={load}><Icon name="mull" size={18} /> Refresh</button>
     </div>
   );
 }

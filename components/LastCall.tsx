@@ -14,10 +14,10 @@ export default function LastCall({ until, next }: { until: number; next?: string
   if (left * 1000 < -GONE_MS) return null;
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
-    <div className={`lastcall ${left <= 60 ? "hurry" : ""}`}>
-      <span className="grow">
-        {left > 0 ? "⏰ LAST CALL" : "🚶 TIME TO GO"}
-        <span className="hostsub">{next ? `${left > 0 ? "Finish up. Next" : "Follow the group to"}: ${next}` : "Finish your drink!"}</span>
+    <div className={`strip lastcall ${left > 0 && left <= 60 ? "hurry" : ""}`}>
+      <span>
+        <b>{left > 0 ? "Last call" : "Time to go"}</b>
+        {next ? `${left > 0 ? "Finish up. Next" : "Follow the group to"}: ${next}` : "Finish your drink"}
       </span>
       {left > 0 && <span className="clock">{clock}</span>}
     </div>

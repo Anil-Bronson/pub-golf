@@ -10,7 +10,7 @@ export default function Confetti({ fire }: { fire: number }) {
     const ctx = cv.getContext("2d")!;
     const W = (cv.width = window.innerWidth);
     const H = (cv.height = window.innerHeight);
-    const colors = ["#4ade80", "#fbbf24", "#f87171", "#60a5fa", "#f2f5ef", "#c084fc"];
+    const colors = ["#4fbf87", "#e3ab42", "#e593a0", "#f3ead6", "#164a30"];
     const parts = Array.from({ length: 140 }, () => ({
       x: W / 2 + (Math.random() - 0.5) * 80,
       y: H * 0.35,

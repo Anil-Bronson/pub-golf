@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { computeAwards } from "@/lib/awards";
 import { BONUSES, PENALTIES, cellKey, fmtToPar, holeTotals, playerTotals, rankOf } from "@/lib/game";
+import Icon from "@/components/Icon";
+import { shortName } from "@/components/Scorecard";
 import { useGame } from "@/components/useGame";
 
 /** A till receipt of someone's night, sized to fit one phone screenshot. */
@@ -17,8 +19,8 @@ export default function Receipt() {
   if (!t?.started)
     return (
       <>
-        <div className="card">🧾 Nothing on your tab yet. Come back once you&apos;ve been scored.</div>
-        <Link href="/" className="btn ghost" style={{ marginTop: 12, width: "100%" }}>← Back</Link>
+        <div className="empty"><h3>Nothing on your tab yet</h3><p className="flush">Come back once you&apos;ve been scored.</p></div>
+        <Link href="/" className="btn ghost full mt"><Icon name="back" size={20} /> Back</Link>
       </>
     );
 
@@ -48,7 +50,7 @@ export default function Receipt() {
     <>
       <div className="receipt">
         <div className="rc">
-          <b style={{ fontSize: 18 }}>ANIL&apos;S BIRTHDAY PUB GOLF</b>
+          <div className="title">Anil&apos;s Birthday Pub Golf</div>
           <div>Lower Lonsdale · Sun Dec 27, 2026</div>
         </div>
         <hr />
@@ -58,24 +60,24 @@ export default function Receipt() {
           const r = holeTotals(mine[i], h);
           return (
             <div key={h.id} className="rl">
-              <span className="rn">{i + 1} {h.name.split(" — ")[0]}</span>
+              <span className="rn">{i + 1} {shortName(h.name)}</span>
               <span>{mine[i]?.mull ? "MULLIGAN " : ""}{r.played || r.strokes ? `${r.strokes} (${fmtToPar(r.strokes - r.par)})` : "—"}</span>
             </div>
           );
         })}
         {(pens.length > 0 || bons.length > 0) && <hr />}
         {[...pens.map((x) => ({ ...x, s: "+" })), ...bons.map((x) => ({ ...x, s: "−" }))].map((x) => (
-          <div key={x.id} className="rl"><span className="rn">{x.emoji} {x.label}{x.n > 1 ? ` ×${x.n}` : ""}</span><span>{x.s}{x.n * x.v}</span></div>
+          <div key={x.id} className="rl"><span className="rn">{x.label}{x.n > 1 ? ` ×${x.n}` : ""}</span><span>{x.s}{x.n * x.v}</span></div>
         ))}
         <hr />
         <div className="rl rt"><span>TOTAL {t.strokes}</span><span>{fmtToPar(t.toPar)}</span></div>
         <div className="rl"><span>Finished</span><b>#{rank.rank} of {rank.of}</b></div>
-        {awards.map((a) => <div key={a.id} className="rl"><span className="rn">{a.emoji} {a.title}</span><b>WINNER</b></div>)}
+        {awards.map((a) => <div key={a.id} className="rl"><span className="rn">{a.title}</span><b>WINNER</b></div>)}
         <hr />
         <div className="rc"><b>{verdict}</b><div>Thank you for drinking with Anil 🎂</div></div>
       </div>
-      <p className="small muted" style={{ textAlign: "center", margin: "12px 0" }}>📸 Screenshot it</p>
-      <Link href="/" className="btn ghost" style={{ width: "100%" }}>← Back</Link>
+      <p className="row muted" style={{ justifyContent: "center" }}><Icon name="camera" size={20} /> Screenshot it</p>
+      <Link href="/" className="btn ghost full"><Icon name="back" size={20} /> Back</Link>
     </>
   );
 }
